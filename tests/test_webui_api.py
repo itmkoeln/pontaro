@@ -91,7 +91,13 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.23.0 (Build ")
+        assert cl_data["current"]["display"].startswith("1.24.0 (Build ")
+
+        fb_prof_resp = await client.get("/api/fritzbox/profiles")
+        assert fb_prof_resp.status == 200
+        fb_prof_data = await fb_prof_resp.json()
+        assert len(fb_prof_data["models"]) == 25
+        assert fb_prof_data["models"]["4690"]["connection_type"] == "Netzwerk"
 
     await daemon.stop()
 

@@ -768,7 +768,7 @@
       <div class="topbar">
         <div>
           <h2>AVM FRITZ!Box (TR-064)</h2>
-          <p>Bindet deine FRITZ!Box-Modelle (<strong>5690 Pro</strong>, <strong>6850 5G v1</strong>, <strong>6850 LTE v1</strong>) direkt per TR-064 (Port 49443 / 49000) an.</p>
+          <p>Bindet alle AVM FRITZ!Box-Serien (<strong>Glasfaser</strong>, <strong>DSL</strong>, <strong>Kabel</strong>, <strong>Mobilfunk 5G/LTE</strong> &amp; <strong>Netzwerk</strong>) direkt per TR-064 (Port 49443 / 49000) an.</p>
         </div>
         <div class="actions">
           <button class="btn" onclick="addFritzboxRow()">+ FRITZ!Box hinzufügen</button>
@@ -1330,12 +1330,37 @@
       renderMikrotikList(list);
     }
 
+    function buildFritzboxModelOptions(selected) {
+      const profiles = (omadaProfiles && omadaProfiles.fritzbox) ? Object.values(omadaProfiles.fritzbox) : [];
+      if (profiles.length === 0) {
+        return `
+          <option value="auto" ${selected === "auto" ? "selected" : ""}>Automatisch erkennen</option>
+          <option value="5690 Pro" ${selected === "5690 Pro" ? "selected" : ""}>FRITZ!Box 5690 Pro (2.5G · Wi-Fi 7)</option>
+          <option value="6850 5G" ${selected === "6850 5G" ? "selected" : ""}>FRITZ!Box 6850 5G v1</option>
+          <option value="6850 LTE" ${selected === "6850 LTE" ? "selected" : ""}>FRITZ!Box 6850 LTE v1</option>
+        `;
+      }
+      const groups = new Map();
+      for (const p of profiles) {
+        const g = p.connection_type || "FRITZ!Box";
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(p);
+      }
+      let html = `<option value="auto" ${selected === "auto" ? "selected" : ""}>Automatisch erkennen</option>`;
+      for (const [grp, list] of groups.entries()) {
+        html += `<optgroup label="${escapeHtml(grp)}">` + list.map((p) =>
+          `<option value="${escapeHtml(p.model_key)}" ${selected === p.model_key ? "selected" : ""}>${escapeHtml(p.display_name)}</option>`
+        ).join("") + `</optgroup>`;
+      }
+      return html;
+    }
+
     function renderFritzboxList(items) {
       document.getElementById("nav-fb-count").textContent = items.length;
       const container = document.getElementById("fritzbox-list");
       if (items.length === 0) {
         container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:34px;">
-          Keine FRITZ!Box konfiguriert. Klicke oben auf <strong>+ FRITZ!Box hinzufügen</strong> (z. B. 5690 Pro, 6850 5G v1 oder 6850 LTE v1).
+          Keine FRITZ!Box konfiguriert. Klicke oben auf <strong>+ FRITZ!Box hinzufügen</strong> (Glasfaser, DSL, Kabel, Mobilfunk 5G/LTE oder Netzwerk).
         </div>`;
         return;
       }
@@ -1357,10 +1382,7 @@
             <div class="field">
               <label>Modell-Profil</label>
               <select class="fb-model-hint">
-                <option value="auto" ${f.model_hint === "auto" ? "selected" : ""}>Automatisch erkennen</option>
-                <option value="5690 Pro" ${f.model_hint === "5690 Pro" ? "selected" : ""}>FRITZ!Box 5690 Pro (2.5G · Wi-Fi 7)</option>
-                <option value="6850 5G" ${f.model_hint === "6850 5G" ? "selected" : ""}>FRITZ!Box 6850 5G v1</option>
-                <option value="6850 LTE" ${f.model_hint === "6850 LTE" ? "selected" : ""}>FRITZ!Box 6850 LTE v1</option>
+                ${buildFritzboxModelOptions(f.model_hint || "auto")}
               </select>
             </div>
             <div class="field">

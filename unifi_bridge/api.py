@@ -13,7 +13,7 @@ from typing import Any
 from aiohttp import web
 from pydantic import ValidationError
 
-from unifi_bridge.adapters.fritzbox import FritzboxAdapter
+from unifi_bridge.adapters.fritzbox import FRITZBOX_PROFILES, FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
 from unifi_bridge.adapters.mikrotik_profiles import MIKROTIK_CATALOG
 from unifi_bridge.adapters.omada import OmadaAdapter
@@ -393,7 +393,13 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             {
                 "switches": {k: v.to_dict() for k, v in _all_switch_profiles().items()},
                 "aps": {k: v.to_dict() for k, v in AP_PROFILES.items()},
+                "fritzbox": {k: v.to_dict() for k, v in FRITZBOX_PROFILES.items()},
             }
+        )
+
+    async def handle_fritzbox_profiles(_request: web.Request) -> web.Response:
+        return web.json_response(
+            {"models": {k: v.to_dict() for k, v in FRITZBOX_PROFILES.items()}}
         )
 
     async def handle_omada_ports_validate(request: web.Request) -> web.Response:
@@ -517,6 +523,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_post("/api/import/preview", handle_import_preview)
     app.router.add_post("/api/import/apply", handle_import_apply)
     app.router.add_get("/api/omada/profiles", handle_omada_profiles)
+    app.router.add_get("/api/fritzbox/profiles", handle_fritzbox_profiles)
     app.router.add_post("/api/omada/ports/validate", handle_omada_ports_validate)
     app.router.add_post("/api/omada/ports/apply", handle_omada_ports_apply)
     return app

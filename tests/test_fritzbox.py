@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from unifi_bridge.adapters.base import DeviceRole
-from unifi_bridge.adapters.fritzbox import FritzboxAdapter, match_fritzbox_profile
+from unifi_bridge.adapters.fritzbox import FRITZBOX_PROFILES, FritzboxAdapter, match_fritzbox_profile
 from unifi_bridge.config import FritzboxDeviceConfig
 
 
@@ -20,14 +20,34 @@ def _soap(tag: str, fields: dict[str, str]) -> bytes:
 
 
 def test_fritzbox_profile_matching() -> None:
+    assert len(FRITZBOX_PROFILES) == 25
+    assert {p.connection_type for p in FRITZBOX_PROFILES.values()} == {
+        "Glasfaser",
+        "DSL",
+        "Kabel",
+        "Mobilfunk",
+        "Netzwerk",
+    }
+
     p5690 = match_fritzbox_profile("FRITZ!Box 5690 Pro")
     assert p5690 is not None
+    assert p5690.model_key == "5690 Pro"
     assert p5690.wan_speed_mbps == 2500
     assert "6e" in p5690.radios
     assert p5690.gateway_unifi_model == "UXGPRO"
 
+    # Longest-match verification across all 5 categories
+    assert match_fritzbox_profile("FRITZ!Box 5690 XGS").wan_speed_mbps == 10000
+    assert match_fritzbox_profile("FRITZ!Box 5690").model_key == "5690"
+    assert match_fritzbox_profile("FRITZ!Box 7690").gateway_unifi_model == "UXGPRO"
+    assert match_fritzbox_profile("FRITZ!Box 7590 AX").ap_unifi_model == "U6-Pro"
+    assert match_fritzbox_profile("FRITZ!Box 7590").ap_unifi_model == "UAP-AC-PRO"
+    assert match_fritzbox_profile("FRITZ!Box 6670 Cable").ap_unifi_model == "U7-Pro"
+    assert match_fritzbox_profile("FRITZ!Box 6860 5G").ap_unifi_model == "U6-Mesh"
     assert match_fritzbox_profile("FRITZ!Box 6850 5G") is not None
     assert match_fritzbox_profile("FRITZ!Box 6850 LTE") is not None
+    assert match_fritzbox_profile("FRITZ!Box 4690").wan_speed_mbps == 10000
+    assert match_fritzbox_profile("FRITZ!Box 4050").ap_unifi_model == "U6-Lite"
 
 
 @pytest.mark.asyncio

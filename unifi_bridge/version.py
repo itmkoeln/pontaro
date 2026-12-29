@@ -420,6 +420,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "19 MikroTik RouterOS Indoor-Wireless-, Mesh- & LTE/5G-Modelle (cAP ax/ac, wAP ax/ac, hAP ax3/ax2/ax lite/ac3/ac2, Audience, Chateau PRO ax/5G ax/LTE18 ax/LTE12, ATL 5G, LHG LTE, SXT LTE, LtAP).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=24,
+        fix=0,
+        build=30,
+        date="2026-12-29",
+        kind="milestone",
+        title="Vollständiger AVM FRITZ!Box Katalog (25 Modelle: Glasfaser, DSL, Kabel, Mobilfunk & Netzwerk)",
+        changes=(
+            "FRITZBOX_PROFILES auf 25 Modelle über alle 5 Anschlussarten erweitert: Glasfaser (5690 XGS, 5690 Pro, 5690, 5590/5530 Fiber), DSL (7690, 7682, 7590 AX/7590, 7530 AX/7530, 7510), Kabel (6690/6670/6660/6591 Cable), Mobilfunk (6860 5G, 6850 5G/LTE, 6890/6820 LTE) und Netzwerk (4690, 4060, 4050, 4040).",
+            "Longest-Match-Erkennung für verschachtelte Modellnamen (z. B. 5690 XGS / 5690 Pro vor 5690, 7590 AX vor 7590) sowie neuer Endpunkt GET /api/fritzbox/profiles und gruppiertes <optgroup>-Dropdown in der WebUI.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

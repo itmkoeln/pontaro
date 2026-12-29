@@ -8,6 +8,16 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.24.0 (Build 30) — 2026-12-29 · *Milestone*
+**Vollständiger AVM FRITZ!Box Katalog (25 Modelle: Glasfaser, DSL, Kabel, Mobilfunk & Netzwerk)**
+- **25 AVM FRITZ!Box Hardware-Profile** über alle 5 Anschlussarten:
+  - **Glasfaser:** `5690 XGS` (10G XGS-PON), `5690 Pro`, `5690`, `5590 Fiber`, `5530 Fiber`
+  - **DSL:** `7690`, `7682`, `7590 AX`, `7590`, `7530 AX`, `7530`, `7510`
+  - **Kabel:** `6690 Cable`, `6670 Cable`, `6660 Cable`, `6591 Cable`
+  - **Mobilfunk:** `6860 5G`, `6850 5G`, `6850 LTE`, `6890 LTE`, `6820 LTE`
+  - **Netzwerk:** `4690` (10G WAN/LAN), `4060`, `4050`, `4040`
+- Longest-Match-Erkennung (`5690 Pro`/`XGS` vor `5690`, `7590 AX` vor `7590`), Endpunkt `GET /api/fritzbox/profiles` und gruppiertes `<optgroup>`-Dropdown in der WebUI.
+
 ## 1.23.0 (Build 29) — 2026-12-29 · *Milestone*
 **Vollständige Omada AP- (24 Modelle) & MikroTik Wireless/LTE/5G-Palette (19 Modelle)**
 - **24 TP-Link Omada Ceiling-Mount & Wall-Plate APs** (`EAP783`/`773`/`772`/`723`/`725-Wall`, `EAP690E HD`/`683`/`673`/`670`/`660 HD`/`655-Wall`/`653`/`650`/`650-Wall`/`620 HD`/`615-Wall`/`613`/`610`, `EAP265 HD`/`245`/`235-Wall`/`225`/`225-Wall`) inkl. dynamischer 1-Klick-AP-Presets im Port-Designer.

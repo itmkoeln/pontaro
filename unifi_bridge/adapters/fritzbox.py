@@ -7,7 +7,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlparse
 
@@ -33,26 +33,198 @@ logger = logging.getLogger(__name__)
 class FritzboxHardwareProfile:
     model_key: str
     display_name: str
+    connection_type: str  # "DSL" | "Glasfaser" | "Kabel" | "Mobilfunk" | "Netzwerk"
     gateway_unifi_model: str
     ap_unifi_model: str
     wan_speed_mbps: int
     lan_ports: int
-    radios: tuple[str, ...]  # ("ng", "na") or ("ng", "na", "6e")
+    radios: tuple[str, ...]  # ("ng",), ("ng", "na"), or ("ng", "na", "6e")
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["radios"] = list(self.radios)
+        return data
 
 
 FRITZBOX_PROFILES: dict[str, FritzboxHardwareProfile] = {
+    # === Glasfaser (Fiber / FTTH) ===
+    "5690 XGS": FritzboxHardwareProfile(
+        model_key="5690 XGS",
+        display_name="FRITZ!Box 5690 XGS (XGS-PON 10G Fiber · 10G WAN/LAN · Wi-Fi 7)",
+        connection_type="Glasfaser",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro-Max",
+        wan_speed_mbps=10000,
+        lan_ports=5,
+        radios=("ng", "na"),
+    ),
     "5690 Pro": FritzboxHardwareProfile(
         model_key="5690 Pro",
-        display_name="AVM FRITZ!Box 5690 Pro (Fiber/VDSL · 2.5G · Tri-Band Wi-Fi 7)",
+        display_name="FRITZ!Box 5690 Pro (Glasfaser GPON/AON + DSL · 2.5G · Tri-Band Wi-Fi 7)",
+        connection_type="Glasfaser",
         gateway_unifi_model="UXGPRO",
         ap_unifi_model="U7-Pro",
         wan_speed_mbps=2500,
         lan_ports=4,
         radios=("ng", "na", "6e"),
     ),
+    "5690": FritzboxHardwareProfile(
+        model_key="5690",
+        display_name="FRITZ!Box 5690 (Glasfaser GPON/AON · 2.5G · Dual-Band Wi-Fi 7)",
+        connection_type="Glasfaser",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "5590 Fiber": FritzboxHardwareProfile(
+        model_key="5590 Fiber",
+        display_name="FRITZ!Box 5590 Fiber (Glasfaser GPON/AON/XGS-PON · 2.5G · 4×4 Wi-Fi 6)",
+        connection_type="Glasfaser",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U6-Enterprise",
+        wan_speed_mbps=2500,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "5530 Fiber": FritzboxHardwareProfile(
+        model_key="5530 Fiber",
+        display_name="FRITZ!Box 5530 Fiber (Glasfaser GPON/AON/XGS-PON · 2.5G · Wi-Fi 6)",
+        connection_type="Glasfaser",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U6-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=3,
+        radios=("ng", "na"),
+    ),
+    # === DSL (VDSL Supervectoring 35b / G.fast) ===
+    "7690": FritzboxHardwareProfile(
+        model_key="7690",
+        display_name="FRITZ!Box 7690 (VDSL 35b · 2× 2.5G + 2× GbE · Dual-Band Wi-Fi 7)",
+        connection_type="DSL",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7682": FritzboxHardwareProfile(
+        model_key="7682",
+        display_name="FRITZ!Box 7682 (G.fast / VDSL 35b · 2× 2.5G + 2× GbE · Wi-Fi 7)",
+        connection_type="DSL",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7590 AX": FritzboxHardwareProfile(
+        model_key="7590 AX",
+        display_name="FRITZ!Box 7590 AX (VDSL 35b · 1× GbE WAN + 4× GbE · 4×4 Wi-Fi 6)",
+        connection_type="DSL",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="U6-Pro",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7590": FritzboxHardwareProfile(
+        model_key="7590",
+        display_name="FRITZ!Box 7590 (VDSL 35b · 1× GbE WAN + 4× GbE · 4×4 Wi-Fi 5)",
+        connection_type="DSL",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-PRO",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7530 AX": FritzboxHardwareProfile(
+        model_key="7530 AX",
+        display_name="FRITZ!Box 7530 AX (VDSL 35b · 4× GbE · Wi-Fi 6)",
+        connection_type="DSL",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="U6-Lite",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7530": FritzboxHardwareProfile(
+        model_key="7530",
+        display_name="FRITZ!Box 7530 (VDSL 35b · 4× GbE · Wi-Fi 5)",
+        connection_type="DSL",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-LITE",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "7510": FritzboxHardwareProfile(
+        model_key="7510",
+        display_name="FRITZ!Box 7510 (VDSL 35b · 1× GbE · Wi-Fi 6 2.4 GHz)",
+        connection_type="DSL",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="U6-Lite",
+        wan_speed_mbps=1000,
+        lan_ports=1,
+        radios=("ng",),
+    ),
+    # === Kabel (DOCSIS 3.1 Cable) ===
+    "6690 Cable": FritzboxHardwareProfile(
+        model_key="6690 Cable",
+        display_name="FRITZ!Box 6690 Cable (DOCSIS 3.1 · 2.5G + 3× GbE · 4×4 Wi-Fi 6)",
+        connection_type="Kabel",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U6-Enterprise",
+        wan_speed_mbps=2500,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "6670 Cable": FritzboxHardwareProfile(
+        model_key="6670 Cable",
+        display_name="FRITZ!Box 6670 Cable (DOCSIS 3.1 · 2.5G + 4× GbE · Wi-Fi 7)",
+        connection_type="Kabel",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=5,
+        radios=("ng", "na"),
+    ),
+    "6660 Cable": FritzboxHardwareProfile(
+        model_key="6660 Cable",
+        display_name="FRITZ!Box 6660 Cable (DOCSIS 3.1 · 2.5G + 4× GbE · Wi-Fi 6)",
+        connection_type="Kabel",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U6-Pro",
+        wan_speed_mbps=2500,
+        lan_ports=5,
+        radios=("ng", "na"),
+    ),
+    "6591 Cable": FritzboxHardwareProfile(
+        model_key="6591 Cable",
+        display_name="FRITZ!Box 6591 Cable (DOCSIS 3.1 · 4× GbE · 4×4 Wi-Fi 5)",
+        connection_type="Kabel",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-PRO",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    # === Mobilfunk (5G / LTE) ===
+    "6860 5G": FritzboxHardwareProfile(
+        model_key="6860 5G",
+        display_name="FRITZ!Box 6860 5G (5G/LTE Indoor & Outdoor · PoE · 1× GbE · Wi-Fi 6)",
+        connection_type="Mobilfunk",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="U6-Mesh",
+        wan_speed_mbps=1000,
+        lan_ports=1,
+        radios=("ng", "na"),
+    ),
     "6850 5G": FritzboxHardwareProfile(
         model_key="6850 5G",
-        display_name="AVM FRITZ!Box 6850 5G v1 (5G/LTE · 4× GbE · Wi-Fi 5)",
+        display_name="FRITZ!Box 6850 5G v1 (5G/LTE · 4× GbE · Wi-Fi 5)",
+        connection_type="Mobilfunk",
         gateway_unifi_model="UGW3",
         ap_unifi_model="U6-Lite",
         wan_speed_mbps=1000,
@@ -61,22 +233,92 @@ FRITZBOX_PROFILES: dict[str, FritzboxHardwareProfile] = {
     ),
     "6850 LTE": FritzboxHardwareProfile(
         model_key="6850 LTE",
-        display_name="AVM FRITZ!Box 6850 LTE v1 (LTE · 4× GbE · Wi-Fi 5)",
+        display_name="FRITZ!Box 6850 LTE v1 (LTE · 4× GbE · Wi-Fi 5)",
+        connection_type="Mobilfunk",
         gateway_unifi_model="UGW3",
         ap_unifi_model="U6-Lite",
         wan_speed_mbps=1000,
         lan_ports=4,
         radios=("ng", "na"),
     ),
+    "6890 LTE": FritzboxHardwareProfile(
+        model_key="6890 LTE",
+        display_name="FRITZ!Box 6890 LTE (LTE + VDSL Hybrid · 1× GbE WAN + 4× GbE · 4×4 Wi-Fi 5)",
+        connection_type="Mobilfunk",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-PRO",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "6820 LTE": FritzboxHardwareProfile(
+        model_key="6820 LTE",
+        display_name="FRITZ!Box 6820 LTE (Kompakt-LTE · 1× GbE · 2.4 GHz Wi-Fi 4)",
+        connection_type="Mobilfunk",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-LITE",
+        wan_speed_mbps=1000,
+        lan_ports=1,
+        radios=("ng",),
+    ),
+    # === Netzwerk (Router ohne Modem / 4er-Reihe) ===
+    "4690": FritzboxHardwareProfile(
+        model_key="4690",
+        display_name="FRITZ!Box 4690 (10G WAN + 10G LAN + 3× 2.5G LAN · Wi-Fi 7)",
+        connection_type="Netzwerk",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U7-Pro-Max",
+        wan_speed_mbps=10000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
+    "4060": FritzboxHardwareProfile(
+        model_key="4060",
+        display_name="FRITZ!Box 4060 (2.5G WAN + 3× GbE · Tri-Band Wi-Fi 6)",
+        connection_type="Netzwerk",
+        gateway_unifi_model="UXGPRO",
+        ap_unifi_model="U6-Enterprise",
+        wan_speed_mbps=2500,
+        lan_ports=3,
+        radios=("ng", "na"),
+    ),
+    "4050": FritzboxHardwareProfile(
+        model_key="4050",
+        display_name="FRITZ!Box 4050 (1G WAN + 3× GbE · Wi-Fi 6)",
+        connection_type="Netzwerk",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="U6-Lite",
+        wan_speed_mbps=1000,
+        lan_ports=3,
+        radios=("ng", "na"),
+    ),
+    "4040": FritzboxHardwareProfile(
+        model_key="4040",
+        display_name="FRITZ!Box 4040 (1G WAN + 4× GbE · Wi-Fi 5)",
+        connection_type="Netzwerk",
+        gateway_unifi_model="UGW3",
+        ap_unifi_model="UAP-AC-LITE",
+        wan_speed_mbps=1000,
+        lan_ports=4,
+        radios=("ng", "na"),
+    ),
 }
+
+_SORTED_FRITZBOX_MATCHERS: tuple[tuple[str, FritzboxHardwareProfile], ...] = tuple(
+    sorted(
+        ((k.upper().replace(" ", ""), v) for k, v in FRITZBOX_PROFILES.items()),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
 
 
 def match_fritzbox_profile(raw_model: str | None) -> FritzboxHardwareProfile | None:
     if not raw_model:
         return None
     norm = raw_model.upper().replace(" ", "")
-    for key, prof in FRITZBOX_PROFILES.items():
-        if key.upper().replace(" ", "") in norm:
+    for clean_key, prof in _SORTED_FRITZBOX_MATCHERS:
+        if clean_key in norm:
             return prof
     return None
 
