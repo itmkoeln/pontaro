@@ -407,6 +407,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Automatische RouterBOARD- & Rollen-Erkennung (Gateway vs. Switch) inkl. 25G/40G/100G-Mapping und Einbindung im Port-Designer.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=23,
+        fix=0,
+        build=29,
+        date="2026-12-29",
+        kind="milestone",
+        title="Vollständige Omada AP- (24 Modelle) & MikroTik Wireless/LTE/5G-Palette (19 Modelle)",
+        changes=(
+            "24 TP-Link Omada Ceiling-Mount- & Wall-Plate-APs (EAP783/773/772/723/725-Wall, EAP690E/683/673/670/660/655/653/650/620/615/613/610, EAP265/245/235/225) inkl. dynamischem AP-Preset-Dropdown im Port-Designer.",
+            "19 MikroTik RouterOS Indoor-Wireless-, Mesh- & LTE/5G-Modelle (cAP ax/ac, wAP ax/ac, hAP ax3/ax2/ax lite/ac3/ac2, Audience, Chateau PRO ax/5G ax/LTE18 ax/LTE12, ATL 5G, LHG LTE, SXT LTE, LtAP).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

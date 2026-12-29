@@ -81,7 +81,7 @@ def test_hardware_profile_matching() -> None:
     # MikroTik RouterOS-only catalog (zero SwOS CSS*)
     from unifi_bridge.adapters.mikrotik_profiles import MIKROTIK_CATALOG, match_mikrotik_profile
 
-    assert len(MIKROTIK_CATALOG) == 34
+    assert len(MIKROTIK_CATALOG) == 53
     assert not any(k.startswith("CSS") for k in MIKROTIK_CATALOG)
     assert match_mikrotik_profile("CRS328-24P-4S+RM").profile.unifi_model == "USW-Pro-HD-24-POE"
     assert match_mikrotik_profile("CRS520-4XS-16XQ-RM").profile.unifi_model == "USW-Pro-Aggregation"
@@ -89,6 +89,16 @@ def test_hardware_profile_matching() -> None:
     assert match_mikrotik_profile("RB5009UPr+S+IN").profile.poe_budget_w == 130.0
     assert match_mikrotik_profile("L009UiGS-RM").profile.unifi_model == "UGW4"
     assert match_mikrotik_profile("CSS326-24G-2S+RM") is None
+    # MikroTik Wireless & LTE/5G
+    assert match_mikrotik_profile("cAPGi-5HaxD2HaxD").profile.unifi_model == "U6-Pro"
+    assert match_mikrotik_profile("hAP ax3").profile.unifi_model == "U6-Enterprise"
+    assert match_mikrotik_profile("Chateau 5G ax").role.value == "gateway"
+    assert match_mikrotik_profile("ATL 5G R16").profile.unifi_model == "UGW3"
+    # Omada Ceiling & Wall APs
+    assert match_ap_profile("EAP783 v1.0").unifi_model == "U7-Pro-Max"
+    assert match_ap_profile("EAP725-Wall v1.0").unifi_model == "U7-Pro-Wall"
+    assert match_ap_profile("EAP655-Wall v1.0").unifi_model == "U6-IW"
+    assert match_ap_profile("EAP615-WE v1.0").unifi_model == "U6-IW"
 
     eap660 = match_ap_profile("EAP660 HD(EU) v1.0")
     assert eap660 is not None

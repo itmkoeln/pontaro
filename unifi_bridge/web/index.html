@@ -1831,6 +1831,20 @@
           `</optgroup>`
         ).join("");
         if (omadaProfiles.switches["TL-SG2210P"]) sel.value = "TL-SG2210P";
+        // Dynamically populate AP presets from /api/omada/profiles (all 24 Omada Ceiling & Wall APs)
+        const presetSel = document.getElementById("pd-preset");
+        if (presetSel && omadaProfiles.aps) {
+          const apOpts = Object.entries(omadaProfiles.aps).map(
+            ([k, ap]) => `<option value="${escapeHtml(k)}">${escapeHtml(ap.display_name)}</option>`
+          ).join("");
+          presetSel.innerHTML =
+            `<option value="">Benutzerdefiniert</option>` +
+            `<optgroup label="TP-Link Omada APs (Ceiling &amp; Wall)">${apOpts}</optgroup>` +
+            `<optgroup label="Infrastruktur">` +
+            `<option value="UPLINK">Uplink Trunk (OPNsense / MikroTik · kein PoE)</option>` +
+            `<option value="ACCESS">Client Access Port (kein PoE)</option>` +
+            `</optgroup>`;
+        }
         selectDesignerModel();
       } catch (e) {
         console.error(e);
@@ -1903,7 +1917,7 @@
       if (!p) return;
       const preset = document.getElementById("pd-preset").value;
       p.preset = preset;
-      if (preset === "EAP773" || preset === "EAP660 HD" || preset === "EAP620 HD" || preset === "EAP610") {
+      if (omadaProfiles && omadaProfiles.aps && omadaProfiles.aps[preset]) {
         p.name = `${preset} (P${p.port_idx})`;
         p.poe_enable = p.poe_capable;
         p.pvid = 1;

@@ -63,6 +63,8 @@ def _entry(
 
 _SW_SERIES = "MikroTik RouterOS Switches (CRS / netPower)"
 _RT_SERIES = "MikroTik RouterOS Ethernet Routers (CCR / RB / hEX / L009)"
+_AP_SERIES = "MikroTik RouterOS Wireless & Indoor APs (cAP / wAP / hAP / Audience)"
+_LTE_SERIES = "MikroTik RouterOS LTE / 5G Gateways (Chateau / ATL / LHG / SXT / LtAP)"
 
 MIKROTIK_CATALOG: dict[str, MikrotikProfileEntry] = {
     # ==================================================================
@@ -208,6 +210,90 @@ MIKROTIK_CATALOG: dict[str, MikrotikProfileEntry] = {
         "RB960PGS-PB", "MikroTik PowerBox Pro / RB960PGS-PB (5× GbE · 4× PoE Out + 1× SFP)", DeviceRole.GATEWAY, "UGW3", 48.0, _RT_SERIES,
         _mt_ports((1, "ether1", "GE", 1000, False, "none"), (4, "ether", "GE", 1000, True, "802.3af/at"), (1, "sfp1", "SFP", 1000, False, "none")),
     ),
+
+    # ==================================================================
+    # C) MikroTik RouterOS Wireless & Indoor APs (cAP / wAP / hAP / Audience)
+    # ==================================================================
+    "cAPGi-5HaxD2HaxD": _entry(
+        "cAPGi-5HaxD2HaxD", "MikroTik cAP ax (Wi-Fi 6 Ceiling AP · 2× GbE)", DeviceRole.AP, "U6-Pro", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBcAPGi-5acD2nD-XL": _entry(
+        "RBcAPGi-5acD2nD-XL", "MikroTik cAP XL ac (Wi-Fi 5 High-Gain Ceiling AP · 2× GbE)", DeviceRole.AP, "UAP-AC-LR", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBcAPGi-5acD2nD": _entry(
+        "RBcAPGi-5acD2nD", "MikroTik cAP ac (Wi-Fi 5 Ceiling AP · 2× GbE)", DeviceRole.AP, "UAP-AC-LITE", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "wAPG-5HaxD2HaxD": _entry(
+        "wAPG-5HaxD2HaxD", "MikroTik wAP ax (Wi-Fi 6 Indoor/Outdoor AP · 2× GbE)", DeviceRole.AP, "U6-Mesh", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBwAPG-5HacD2HnD": _entry(
+        "RBwAPG-5HacD2HnD", "MikroTik wAP ac (Wi-Fi 5 Indoor/Outdoor AP · 2× GbE)", DeviceRole.AP, "UAP-AC-M", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "C53UiG+5HPaxD2HPaxD": _entry(
+        "C53UiG+5HPaxD2HPaxD", "MikroTik hAP ax3 (Wi-Fi 6 · 1× 2.5G + 4× GbE)", DeviceRole.AP, "U6-Enterprise", 0.0, _AP_SERIES,
+        _mt_ports((1, "ether1 (2.5G)", "2.5GE", 2500, False, "none"), (4, "ether", "GE", 1000, False, "none")),
+    ),
+    "C52iG-5HaxD2HaxD-TC": _entry(
+        "C52iG-5HaxD2HaxD-TC", "MikroTik hAP ax2 (Wi-Fi 6 · 5× GbE)", DeviceRole.AP, "U6-Pro", 0.0, _AP_SERIES,
+        _mt_ports((5, "ether", "GE", 1000, False, "none")),
+    ),
+    "L41G-2axD": _entry(
+        "L41G-2axD", "MikroTik hAP ax lite (Wi-Fi 6 2.4 GHz · 4× GbE)", DeviceRole.AP, "U6-Lite", 0.0, _AP_SERIES,
+        _mt_ports((4, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBD53iG-5HacD2HnD": _entry(
+        "RBD53iG-5HacD2HnD", "MikroTik hAP ac3 (Wi-Fi 5 · 5× GbE)", DeviceRole.AP, "UAP-AC-PRO", 0.0, _AP_SERIES,
+        _mt_ports((5, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBD52G-5HacD2HnD-TC": _entry(
+        "RBD52G-5HacD2HnD-TC", "MikroTik hAP ac2 (Wi-Fi 5 · 5× GbE)", DeviceRole.AP, "UAP-AC-LITE", 0.0, _AP_SERIES,
+        _mt_ports((5, "ether", "GE", 1000, False, "none")),
+    ),
+    "RBD25G-5HPacQD2HPnD": _entry(
+        "RBD25G-5HPacQD2HPnD", "MikroTik Audience (Tri-Band Mesh AP · 2× GbE)", DeviceRole.AP, "UAP-AC-HD", 0.0, _AP_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "H53UiG-5HaxQ2HaxQ": _entry(
+        "H53UiG-5HaxQ2HaxQ", "MikroTik Chateau PRO ax (AX3600 4×4 Wi-Fi 6 · 5× GbE)", DeviceRole.AP, "U6-Enterprise", 0.0, _AP_SERIES,
+        _mt_ports((5, "ether", "GE", 1000, False, "none")),
+    ),
+
+    # ==================================================================
+    # D) MikroTik RouterOS LTE / 5G Gateways & CPEs
+    # ==================================================================
+    "Chateau 5G ax": _entry(
+        "Chateau 5G ax", "MikroTik Chateau 5G ax (5G · Wi-Fi 6 · 1× 2.5G + 4× GbE)", DeviceRole.GATEWAY, "UXGPRO", 0.0, _LTE_SERIES,
+        _mt_ports((1, "ether1 (2.5G)", "2.5GE", 2500, False, "none"), (4, "ether", "GE", 1000, False, "none")),
+    ),
+    "Chateau LTE18 ax": _entry(
+        "Chateau LTE18 ax", "MikroTik Chateau LTE18 ax (LTE Cat18 · Wi-Fi 6 · 1× 2.5G + 4× GbE)", DeviceRole.GATEWAY, "UXGPRO", 0.0, _LTE_SERIES,
+        _mt_ports((1, "ether1 (2.5G)", "2.5GE", 2500, False, "none"), (4, "ether", "GE", 1000, False, "none")),
+    ),
+    "Chateau LTE12": _entry(
+        "Chateau LTE12", "MikroTik Chateau LTE12 / LTE6 (LTE · Wi-Fi 5 · 5× GbE)", DeviceRole.GATEWAY, "UGW3", 0.0, _LTE_SERIES,
+        _mt_ports((5, "ether", "GE", 1000, False, "none")),
+    ),
+    "ATL 5G R16": _entry(
+        "ATL 5G R16", "MikroTik ATL 5G R16 (Outdoor 5G Directional CPE · 1× GbE)", DeviceRole.GATEWAY, "UGW3", 0.0, _LTE_SERIES,
+        _mt_ports((1, "ether1", "GE", 1000, False, "none")),
+    ),
+    "LHG LTE18": _entry(
+        "LHG LTE18", "MikroTik LHG LTE18 / LTE6 (Outdoor Grid LTE CPE · 1× GbE)", DeviceRole.GATEWAY, "UGW3", 0.0, _LTE_SERIES,
+        _mt_ports((1, "ether1", "GE", 1000, False, "none")),
+    ),
+    "SXT LTE6": _entry(
+        "SXT LTE6", "MikroTik SXT LTE6 (Outdoor Panel LTE CPE · 2× Ethernet)", DeviceRole.GATEWAY, "UGW3", 0.0, _LTE_SERIES,
+        _mt_ports((2, "ether", "GE", 1000, False, "none")),
+    ),
+    "LtAP LTE6": _entry(
+        "LtAP LTE6", "MikroTik LtAP LTE6 / mini (Mobile LTE + GPS + Wi-Fi)", DeviceRole.GATEWAY, "UGW3", 0.0, _LTE_SERIES,
+        _mt_ports((1, "ether1", "GE", 1000, False, "none")),
+    ),
 }
 
 # Aliases for common MikroTik board-name variants (RouterOS /rest/system/resource -> board-name)
@@ -220,6 +306,25 @@ _BOARD_ALIASES: dict[str, str] = {
     "HEX POE": "RB960PGS",
     "HEX": "RB750Gr3",
     "POWERBOX PRO": "RB960PGS-PB",
+    "CAP AX": "cAPGi-5HaxD2HaxD",
+    "CAP XL AC": "RBcAPGi-5acD2nD-XL",
+    "CAP AC": "RBcAPGi-5acD2nD",
+    "WAP AX": "wAPG-5HaxD2HaxD",
+    "WAP AC": "RBwAPG-5HacD2HnD",
+    "HAP AX3": "C53UiG+5HPaxD2HPaxD",
+    "HAP AX2": "C52iG-5HaxD2HaxD-TC",
+    "HAP AX LITE": "L41G-2axD",
+    "HAP AC3": "RBD53iG-5HacD2HnD",
+    "HAP AC2": "RBD52G-5HacD2HnD-TC",
+    "AUDIENCE": "RBD25G-5HPacQD2HPnD",
+    "CHATEAU PRO AX": "H53UiG-5HaxQ2HaxQ",
+    "S53UG+5HAXD2HAXD-TC&RG502Q": "Chateau 5G ax",
+    "S53UG+5HAXD2HAXD-TC&EG18": "Chateau LTE18 ax",
+    "CHATEAU LTE6": "Chateau LTE12",
+    "ATLGM": "ATL 5G R16",
+    "RBLHGR": "LHG LTE18",
+    "RBSXTR": "SXT LTE6",
+    "RBLTAP": "LtAP LTE6",
 }
 
 _SORTED_MIKROTIK_MATCHERS: tuple[tuple[str, MikrotikProfileEntry], ...] = tuple(

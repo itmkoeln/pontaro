@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.23.0 (Build 29) — 2026-12-29 · *Milestone*
+**Vollständige Omada AP- (24 Modelle) & MikroTik Wireless/LTE/5G-Palette (19 Modelle)**
+- **24 TP-Link Omada Ceiling-Mount & Wall-Plate APs** (`EAP783`/`773`/`772`/`723`/`725-Wall`, `EAP690E HD`/`683`/`673`/`670`/`660 HD`/`655-Wall`/`653`/`650`/`650-Wall`/`620 HD`/`615-Wall`/`613`/`610`, `EAP265 HD`/`245`/`235-Wall`/`225`/`225-Wall`) inkl. dynamischer 1-Klick-AP-Presets im Port-Designer.
+- **19 MikroTik RouterOS Wireless-, Indoor-AP- & LTE/5G-Modelle** (`cAP ax`/`XL ac`/`ac`, `wAP ax`/`ac`, `hAP ax³`/`ax²`/`ax lite`/`ac³`/`ac²`, `Audience`, `Chateau PRO ax`/`5G ax`/`LTE18 ax`/`LTE12`, `ATL 5G R16`, `LHG LTE18`, `SXT LTE6`, `LtAP LTE6`).
+
 ## 1.22.0 (Build 28) — 2026-12-29 · *Milestone*
 **Vollständige MikroTik RouterOS Switch- & Ethernet-Router-Palette (34 Modelle, ohne SwOS `CSS*`)**
 - Neues Modul `mikrotik_profiles.py` mit **20 RouterOS-Switches** (`CRS304`–`CRS354`, `CRS418`, `CRS504`–`CRS520`, `netPower 16P`) und **14 RouterOS-Ethernet-Routern** (`CCR2004`/`2116`/`2216`, `RB5009`/`4011`/`3011`, `L009`, `hEX`/`S`/`PoE`, `PowerBox Pro`).

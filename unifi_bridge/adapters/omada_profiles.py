@@ -361,45 +361,129 @@ SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
 }
 
 AP_PROFILES: dict[str, OmadaApProfile] = {
-    "EAP660 HD": OmadaApProfile(
-        model_key="EAP660 HD",
-        display_name="TP-Link EAP660 HD (AX3600 · 2.5G PoE+)",
-        unifi_model="U6-Enterprise",
-        uplink_speed_mbps=2500,
-        poe_standard="802.3at (PoE+)",
-        max_power_w=21.5,
-        wifi_standard="Wi-Fi 6 (4×4 MU-MIMO)",
-        recommended_note="Benötigt PoE+ (802.3at, bis 21.5 W). An GbE-Switch-Ports mit 1G-Link, für volle 2.5G an 2.5G-PoE+-Port.",
-    ),
-    "EAP620 HD": OmadaApProfile(
-        model_key="EAP620 HD",
-        display_name="TP-Link EAP620 HD (AX1800 · 1G PoE+)",
-        unifi_model="U6-Pro",
-        uplink_speed_mbps=1000,
-        poe_standard="802.3at (PoE+)",
-        max_power_w=12.8,
-        wifi_standard="Wi-Fi 6 (2×2 MU-MIMO)",
-        recommended_note="Ideal für PoE+-Ports als AP-Trunk (Management-VLAN untagged + SSID-VLANs tagged).",
-    ),
-    "EAP610": OmadaApProfile(
-        model_key="EAP610",
-        display_name="TP-Link EAP610 (AX1800 · 1G PoE+)",
-        unifi_model="U6-Lite",
-        uplink_speed_mbps=1000,
-        poe_standard="802.3at (PoE+)",
-        max_power_w=11.0,
-        wifi_standard="Wi-Fi 6 (2×2 MU-MIMO)",
-        recommended_note="Sparsamer Wi-Fi-6-AP (11 W max).",
+    # === Omada Ceiling Mount — Wi-Fi 7 ===
+    "EAP783": OmadaApProfile(
+        "EAP783", "Omada EAP783 (BE19000 Wi-Fi 7 · 2× 10G · PoE++ 39.2 W)", "U7-Pro-Max",
+        10000, "802.3bt (PoE++)", 39.2, "Wi-Fi 7 Tri-Band (2.4 / 5 / 6 GHz)",
+        "Flaggschiff Wi-Fi 7 AP mit 2× 10G-Ports. Benötigt PoE++ (802.3bt, 39.2 W).",
     ),
     "EAP773": OmadaApProfile(
-        model_key="EAP773",
-        display_name="TP-Link EAP773 (BE9300 Wi-Fi 7 · 10G · PoE++)",
-        unifi_model="U7-Pro-Max",
-        uplink_speed_mbps=10000,
-        poe_standard="802.3bt (PoE++)",
-        max_power_w=24.3,
-        wifi_standard="Wi-Fi 7 Tri-Band (2.4 / 5 / 6 GHz)",
-        recommended_note="10G-Port & PoE++ (802.3bt, 24.3 W max). Läuft auch an 802.3at PoE+ / 1G-Port, dort ggf. mit reduzierter 6-GHz-Leistung.",
+        "EAP773", "Omada EAP773 (BE9300 Wi-Fi 7 · 10G · PoE++ 24.3 W)", "U7-Pro-Max",
+        10000, "802.3bt (PoE++)", 24.3, "Wi-Fi 7 Tri-Band (2.4 / 5 / 6 GHz)",
+        "10G-Port & PoE++ (802.3bt, 24.3 W max). Läuft auch an 802.3at PoE+ / 1G-Port, ggf. mit reduzierter 6-GHz-Leistung.",
+    ),
+    "EAP772": OmadaApProfile(
+        "EAP772", "Omada EAP772 (BE9300 Wi-Fi 7 · 2.5G · PoE+ 20.5 W)", "U7-Pro",
+        2500, "802.3at (PoE+)", 20.5, "Wi-Fi 7 Tri-Band (2.4 / 5 / 6 GHz)",
+        "Tri-Band Wi-Fi 7 mit 2.5G-Uplink und PoE+ (802.3at).",
+    ),
+    "EAP723": OmadaApProfile(
+        "EAP723", "Omada EAP723 (BE3600 Wi-Fi 7 · 2.5G · PoE+ 16.5 W)", "U7-Lite",
+        2500, "802.3at (PoE+)", 16.5, "Wi-Fi 7 Dual-Band (2.4 / 5 GHz)",
+        "Einstiegs-Wi-Fi-7 Decken-AP mit 2.5G-Port und PoE+.",
+    ),
+    # === Omada Ceiling Mount — Wi-Fi 6E / 6 ===
+    "EAP690E HD": OmadaApProfile(
+        "EAP690E HD", "Omada EAP690E HD (AXE11000 Wi-Fi 6E · 10G · PoE++ 36.5 W)", "U6-Enterprise",
+        10000, "802.3bt (PoE++)", 36.5, "Wi-Fi 6E Quad-Band",
+        "High-Density Wi-Fi 6E AP mit 10G-Uplink und PoE++ (802.3bt).",
+    ),
+    "EAP683 UR": OmadaApProfile(
+        "EAP683 UR", "Omada EAP683 UR (AX6000 Wi-Fi 6 · 2.5G · PoE+ 18.5 W)", "U6-LR",
+        2500, "802.3at (PoE+)", 18.5, "Wi-Fi 6 Dual-Band (4×4)",
+        "Ultra-Range AX6000 Decken-AP mit 2.5G-Uplink.",
+    ),
+    "EAP683 LR": OmadaApProfile(
+        "EAP683 LR", "Omada EAP683 LR (AX6000 Wi-Fi 6 · 2.5G · PoE+ 18.5 W)", "U6-LR",
+        2500, "802.3at (PoE+)", 18.5, "Wi-Fi 6 Dual-Band (4×4)",
+        "Long-Range AX6000 Decken-AP mit 2.5G-Uplink.",
+    ),
+    "EAP673": OmadaApProfile(
+        "EAP673", "Omada EAP673 (AX5400 Wi-Fi 6 · 2.5G · PoE+ 18.1 W)", "U6-Pro",
+        2500, "802.3at (PoE+)", 18.1, "Wi-Fi 6 Dual-Band",
+        "AX5400 Decken-AP mit 2.5G-Port (ohne Netzteil).",
+    ),
+    "EAP670": OmadaApProfile(
+        "EAP670", "Omada EAP670 (AX5400 Wi-Fi 6 · 2.5G · PoE+ 18.1 W)", "U6-Pro",
+        2500, "802.3at (PoE+)", 18.1, "Wi-Fi 6 Dual-Band",
+        "AX5400 Decken-AP mit 2.5G-Port und 160 MHz Kanalbreite.",
+    ),
+    "EAP660 HD": OmadaApProfile(
+        "EAP660 HD", "Omada EAP660 HD (AX3600 Wi-Fi 6 · 2.5G · PoE+ 21.5 W)", "U6-Enterprise",
+        2500, "802.3at (PoE+)", 21.5, "Wi-Fi 6 Dual-Band (4×4 MU-MIMO)",
+        "High-Density 4×4 AX3600 AP mit 2.5G-Uplink.",
+    ),
+    "EAP653": OmadaApProfile(
+        "EAP653", "Omada EAP653 (AX3000 Slim Wi-Fi 6 · 1G · PoE+ 13.5 W)", "U6-Pro",
+        1000, "802.3at (PoE+)", 13.5, "Wi-Fi 6 Dual-Band",
+        "Ultraschlanker AX3000 Decken-AP mit 1G-Uplink.",
+    ),
+    "EAP650": OmadaApProfile(
+        "EAP650", "Omada EAP650 (AX3000 Slim Wi-Fi 6 · 1G · PoE+ 13.5 W)", "U6-Pro",
+        1000, "802.3at (PoE+)", 13.5, "Wi-Fi 6 Dual-Band",
+        "Ultraschlanker AX3000 Decken-AP mit 160 MHz Kanalbreite.",
+    ),
+    "EAP620 HD": OmadaApProfile(
+        "EAP620 HD", "Omada EAP620 HD (AX1800 Wi-Fi 6 · 1G · PoE+ 12.8 W)", "U6-Pro",
+        1000, "802.3at (PoE+)", 12.8, "Wi-Fi 6 Dual-Band (2×2 MU-MIMO)",
+        "High-Density AX1800 Decken-AP.",
+    ),
+    "EAP613": OmadaApProfile(
+        "EAP613", "Omada EAP613 (AX1800 Slim Wi-Fi 6 · 1G · PoE+ 11.0 W)", "U6-Lite",
+        1000, "802.3at (PoE+)", 11.0, "Wi-Fi 6 Dual-Band (2×2)",
+        "Sparsamer AX1800 Decken-AP (ohne Netzteil).",
+    ),
+    "EAP610": OmadaApProfile(
+        "EAP610", "Omada EAP610 (AX1800 Wi-Fi 6 · 1G · PoE+ 11.0 W)", "U6-Lite",
+        1000, "802.3at (PoE+)", 11.0, "Wi-Fi 6 Dual-Band (2×2 MU-MIMO)",
+        "Sparsamer Wi-Fi-6-AP (11 W max).",
+    ),
+    # === Omada Ceiling Mount — Wi-Fi 5 ===
+    "EAP265 HD": OmadaApProfile(
+        "EAP265 HD", "Omada EAP265 HD (AC1750 Wi-Fi 5 · 1G · PoE+ 12.3 W)", "UAP-AC-PRO",
+        1000, "802.3af/at", 12.3, "Wi-Fi 5 Dual-Band (3×3)",
+        "High-Density Wi-Fi 5 Decken-AP.",
+    ),
+    "EAP245": OmadaApProfile(
+        "EAP245", "Omada EAP245 (AC1750 Wi-Fi 5 · 1G · PoE+ 12.3 W)", "UAP-AC-PRO",
+        1000, "802.3af/at", 12.3, "Wi-Fi 5 Dual-Band (3×3)",
+        "Bewährter AC1750 Decken-AP mit 2× GbE.",
+    ),
+    "EAP225": OmadaApProfile(
+        "EAP225", "Omada EAP225 (AC1350 Wi-Fi 5 · 1G · PoE 10.5 W)", "UAP-AC-LITE",
+        1000, "802.3af/at", 10.5, "Wi-Fi 5 Dual-Band",
+        "Kompakter AC1350 Decken-AP.",
+    ),
+    # === Omada Wall Plate — Wi-Fi 7 / 6 / 5 ===
+    "EAP725-Wall": OmadaApProfile(
+        "EAP725-Wall", "Omada EAP725-Wall (BE5000 Wi-Fi 7 Wall · 2.5G · PoE++ 22.0 W)", "U7-Pro-Wall",
+        2500, "802.3bt (PoE++)", 22.0, "Wi-Fi 7 Dual-Band Wall Plate",
+        "Unterputz Wi-Fi 7 AP mit 2.5G-Uplink und Downlink-Ports (inkl. PoE-Passthrough).",
+    ),
+    "EAP655-Wall": OmadaApProfile(
+        "EAP655-Wall", "Omada EAP655-Wall (AX3000 Wi-Fi 6 Wall · 1G · PoE+ 13.0 W)", "U6-IW",
+        1000, "802.3at (PoE+)", 13.0, "Wi-Fi 6 Dual-Band Wall Plate",
+        "Unterputz AX3000 AP mit 3× GbE Downlink (1× PoE-Passthrough).",
+    ),
+    "EAP650-Wall": OmadaApProfile(
+        "EAP650-Wall", "Omada EAP650-Wall (AX3000 Wi-Fi 6 Wall · 1G · PoE+ 11.5 W)", "U6-IW",
+        1000, "802.3at (PoE+)", 11.5, "Wi-Fi 6 Dual-Band Wall Plate",
+        "Schlanker EU-Unterputz AX3000 AP mit 1× GbE Downlink.",
+    ),
+    "EAP615-Wall": OmadaApProfile(
+        "EAP615-Wall", "Omada EAP615-Wall / WE (AX1800 Wi-Fi 6 Wall · 1G · PoE+ 10.0 W)", "U6-IW",
+        1000, "802.3at (PoE+)", 10.0, "Wi-Fi 6 Dual-Band Wall Plate",
+        "Unterputz AX1800 AP mit 3× GbE Downlink (1× PoE-Passthrough).",
+    ),
+    "EAP235-Wall": OmadaApProfile(
+        "EAP235-Wall", "Omada EAP235-Wall (AC1200 Wi-Fi 5 Wall · 1G · PoE+ 9.8 W)", "UAP-AC-IW",
+        1000, "802.3af/at", 9.8, "Wi-Fi 5 Dual-Band Wall Plate",
+        "Unterputz AC1200 AP mit 3× GbE Downlink (1× PoE-Passthrough).",
+    ),
+    "EAP225-Wall": OmadaApProfile(
+        "EAP225-Wall", "Omada EAP225-Wall (AC1200 Wi-Fi 5 Wall · 1G · PoE+ 9.8 W)", "UAP-AC-IW",
+        1000, "802.3af/at", 9.8, "Wi-Fi 5 Dual-Band Wall Plate",
+        "Unterputz AC1200 AP mit 3× Downlink-Ports.",
     ),
 }
 
@@ -408,6 +492,17 @@ AP_PROFILES: dict[str, OmadaApProfile] = {
 _SORTED_SWITCH_MATCHERS: tuple[tuple[str, OmadaSwitchProfile], ...] = tuple(
     sorted(
         ((k.upper().replace("-", "").replace("TL", ""), v) for k, v in SWITCH_PROFILES.items()),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
+
+_SORTED_AP_MATCHERS: tuple[tuple[str, OmadaApProfile], ...] = tuple(
+    sorted(
+        [
+            *((k.upper().replace(" ", "").replace("-", ""), v) for k, v in AP_PROFILES.items()),
+            ("EAP615WE", AP_PROFILES["EAP615-Wall"]),
+        ],
         key=lambda item: len(item[0]),
         reverse=True,
     )
@@ -427,9 +522,9 @@ def match_switch_profile(raw_model: str | None) -> OmadaSwitchProfile | None:
 def match_ap_profile(raw_model: str | None) -> OmadaApProfile | None:
     if not raw_model:
         return None
-    norm = raw_model.upper().replace(" ", "")
-    for key, profile in AP_PROFILES.items():
-        if key.replace(" ", "") in norm:
+    norm = raw_model.upper().replace(" ", "").replace("-", "")
+    for clean_key, profile in _SORTED_AP_MATCHERS:
+        if clean_key in norm:
             return profile
     return None
 
