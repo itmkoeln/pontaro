@@ -1,4 +1,4 @@
-"""Hardware profiles & port-configuration templates for TP-Link Omada switches and EAPs."""
+"""Comprehensive hardware profiles & port-configuration templates for TP-Link Omada & MikroTik switches and EAPs."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from dataclasses import asdict, dataclass
 class SwitchPortSpec:
     port_idx: int
     label: str
-    media: str  # "GE" | "SFP" | "SFP+"
+    media: str  # "GE" | "2.5GE" | "10GE" | "SFP" | "SFP+" | "SFP28"
     max_speed_mbps: int
     poe_capable: bool
-    poe_standard: str  # "802.3af/at" | "none"
+    poe_standard: str  # "802.3af/at" | "802.3bt" | "none"
 
 
 @dataclass(frozen=True)
@@ -24,12 +24,14 @@ class OmadaSwitchProfile:
     poe_budget_w: float
     ports: tuple[SwitchPortSpec, ...]
     vendor: str = "omada"
+    series: str = "Omada Smart (SG2)"
 
     def to_dict(self) -> dict[str, object]:
         return {
             "model_key": self.model_key,
             "display_name": self.display_name,
             "vendor": self.vendor,
+            "series": self.series,
             "unifi_model": self.unifi_model,
             "total_ports": self.total_ports,
             "poe_budget_w": self.poe_budget_w,
@@ -52,215 +54,309 @@ class OmadaApProfile:
         return asdict(self)
 
 
+def _make_ports(
+    *groups: tuple[int, str, str, int, bool, str],
+) -> tuple[SwitchPortSpec, ...]:
+    """Build sequential SwitchPortSpec tuples from (count, label_prefix, media, speed_mbps, poe_capable, poe_std)."""
+    result: list[SwitchPortSpec] = []
+    idx = 1
+    for count, prefix, media, speed_mbps, poe_capable, poe_std in groups:
+        for _ in range(count):
+            result.append(
+                SwitchPortSpec(
+                    port_idx=idx,
+                    label=f"{prefix} {idx}" if prefix else f"Port {idx}",
+                    media=media,
+                    max_speed_mbps=speed_mbps,
+                    poe_capable=poe_capable,
+                    poe_standard=poe_std,
+                )
+            )
+            idx += 1
+    return tuple(result)
+
+
+def _sw(
+    model_key: str,
+    display_name: str,
+    unifi_model: str,
+    poe_budget_w: float,
+    series: str,
+    ports: tuple[SwitchPortSpec, ...],
+    vendor: str = "omada",
+) -> OmadaSwitchProfile:
+    return OmadaSwitchProfile(
+        model_key=model_key,
+        display_name=display_name,
+        unifi_model=unifi_model,
+        total_ports=len(ports),
+        poe_budget_w=poe_budget_w,
+        ports=ports,
+        vendor=vendor,
+        series=series,
+    )
+
+
 # ----------------------------------------------------------------------
-# Exact Hardware Catalog for User's TP-Link Omada Fleet
+# Complete TP-Link Omada Switch Lineup + MikroTik RouterOS Switches
 # ----------------------------------------------------------------------
 SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
-    "TL-SG2210P": OmadaSwitchProfile(
-        model_key="TL-SG2210P",
-        display_name="TP-Link TL-SG2210P (8× GbE PoE+ + 2× SFP)",
-        unifi_model="US8P150",
-        total_ports=10,
-        poe_budget_w=61.0,
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"Port {i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=True,
-                    poe_standard="802.3af/at",
-                )
-                for i in range(1, 9)
-            ),
-            SwitchPortSpec(port_idx=9, label="SFP 9", media="SFP", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
-            SwitchPortSpec(port_idx=10, label="SFP 10", media="SFP", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
+    # === Omada Aggregation & L3 Core (SX / SG6) ===
+    "SX6632YF": _sw(
+        "SX6632YF", "Omada SX6632YF (26× 10G SFP+ + 6× 25G SFP28)", "USW-Pro-Aggregation", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((26, "SFP+", "SFP+", 10000, False, "none"), (6, "SFP28", "SFP28", 25000, False, "none")),
+    ),
+    "SX3032F": _sw(
+        "SX3032F", "Omada SX3032F (32× 10G SFP+)", "USW-Pro-Aggregation", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((32, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SX3016F": _sw(
+        "SX3016F", "Omada SX3016F (16× 10G SFP+)", "US16XG", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((16, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SX3008F": _sw(
+        "SX3008F", "Omada SX3008F (8× 10G SFP+)", "USW-Aggregation", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((8, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SX3206HPP": _sw(
+        "SX3206HPP", "Omada SX3206HPP (4× 10G PoE++ + 2× 10G SFP+ · 200 W)", "USW-Pro-XG-8-PoE", 200.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((4, "10G", "10GE", 10000, True, "802.3bt"), (2, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG6654XHP": _sw(
+        "SG6654XHP", "Omada SG6654XHP (48× GbE PoE+ + 6× 10G SFP+ · 1440 W)", "USW-Pro-48-POE", 1440.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((48, "Port", "GE", 1000, True, "802.3af/at"), (6, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG6654X": _sw(
+        "SG6654X", "Omada SG6654X (48× GbE + 6× 10G SFP+)", "USW-Pro-48", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((48, "Port", "GE", 1000, False, "none"), (6, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG6428XHP": _sw(
+        "SG6428XHP", "Omada SG6428XHP (24× GbE PoE+ + 4× 10G SFP+ · 720 W)", "USW-Pro-HD-24-POE", 720.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((24, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG6428X": _sw(
+        "SG6428X", "Omada SG6428X (24× GbE + 4× 10G SFP+)", "USW-Pro-HD-24", 0.0,
+        "Omada Aggregation & L3 Core (SX / SG6)",
+        _make_ports((24, "Port", "GE", 1000, False, "none"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+
+    # === Omada L2+ Managed & 2.5G Multi-Gig (SG3) ===
+    "SG3452XP": _sw(
+        "SG3452XP", "Omada SG3452XP (48× GbE PoE+ + 4× 10G SFP+ · 500 W)", "USW-Pro-48-POE", 500.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((48, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG3452X": _sw(
+        "SG3452X", "Omada SG3452X (48× GbE + 4× 10G SFP+)", "USW-Pro-48", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((48, "Port", "GE", 1000, False, "none"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG3452P": _sw(
+        "SG3452P", "Omada SG3452P (48× GbE PoE+ + 4× SFP · 384 W)", "USW-Pro-48-POE", 384.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((48, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG3452": _sw(
+        "SG3452", "Omada SG3452 (48× GbE + 4× SFP)", "USW-Pro-48", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((48, "Port", "GE", 1000, False, "none"), (4, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG3428XPP-M2": _sw(
+        "SG3428XPP-M2", "Omada SG3428XPP-M2 (8× 2.5G PoE++ + 16× 2.5G PoE+ + 4× 10G SFP+ · 500 W)", "USW-Pro-HD-24-POE", 500.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports(
+            (8, "2.5G PoE++", "2.5GE", 2500, True, "802.3bt"),
+            (16, "2.5G PoE+", "2.5GE", 2500, True, "802.3af/at"),
+            (4, "SFP+", "SFP+", 10000, False, "none"),
         ),
     ),
-    "TL-SG2008P": OmadaSwitchProfile(
-        model_key="TL-SG2008P",
-        display_name="TP-Link TL-SG2008P (4× GbE PoE+ + 4× GbE)",
-        unifi_model="US8P60",
-        total_ports=8,
-        poe_budget_w=62.0,
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"Port {i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=True,
-                    poe_standard="802.3af/at",
-                )
-                for i in range(1, 5)
-            ),
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"Port {i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(5, 9)
-            ),
+    "SG3428XMP": _sw(
+        "SG3428XMP", "Omada SG3428XMP (24× GbE PoE+ + 4× 10G SFP+ · 384 W)", "USW-Pro-HD-24-POE", 384.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((24, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG3428MP": _sw(
+        "SG3428MP", "TP-Link SG3428MP (24× GbE PoE+ + 4× SFP · 384 W)", "USW-Pro-HD-24-POE", 384.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((24, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG3428XF": _sw(
+        "SG3428XF", "Omada SG3428XF (20× SFP + 4× Combo + 4× 10G SFP+)", "USW-Pro-Aggregation", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((24, "SFP", "SFP", 1000, False, "none"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG3428X": _sw(
+        "SG3428X", "Omada SG3428X (24× GbE + 4× 10G SFP+)", "USW-Pro-HD-24", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((24, "Port", "GE", 1000, False, "none"), (4, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG3428": _sw(
+        "SG3428", "Omada SG3428 (24× GbE + 4× SFP)", "USW-Pro-HD-24", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((24, "Port", "GE", 1000, False, "none"), (4, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG3218XP-M2": _sw(
+        "SG3218XP-M2", "Omada SG3218XP-M2 (8× 2.5G PoE+ + 8× 2.5G + 2× 10G SFP+ · 240 W)", "USW-Pro-Max-16-POE", 240.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports(
+            (8, "2.5G PoE+", "2.5GE", 2500, True, "802.3af/at"),
+            (8, "2.5G", "2.5GE", 2500, False, "none"),
+            (2, "SFP+", "SFP+", 10000, False, "none"),
         ),
     ),
-    "SG3428MP": OmadaSwitchProfile(
-        model_key="SG3428MP",
-        display_name="TP-Link SG3428MP (24× GbE PoE+ + 4× SFP · 384 W)",
-        unifi_model="USW-Pro-HD-24-POE",
-        total_ports=28,
-        poe_budget_w=384.0,
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"Port {i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=True,
-                    poe_standard="802.3af/at",
-                )
-                for i in range(1, 25)
-            ),
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"SFP {i}",
-                    media="SFP",
-                    max_speed_mbps=1000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(25, 29)
-            ),
-        ),
+    "SG3210XHP-M2": _sw(
+        "SG3210XHP-M2", "Omada SG3210XHP-M2 (8× 2.5G PoE+ + 2× 10G SFP+ · 240 W)", "US8P150", 240.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((8, "2.5G", "2.5GE", 2500, True, "802.3af/at"), (2, "SFP+", "SFP+", 10000, False, "none")),
     ),
-    "TL-SG3210": OmadaSwitchProfile(
-        model_key="TL-SG3210",
-        display_name="TP-Link TL-SG3210 (8× GbE + 2× SFP · Non-PoE)",
-        unifi_model="US8P150",
-        total_ports=10,
-        poe_budget_w=0.0,
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"Port {i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 9)
-            ),
-            SwitchPortSpec(port_idx=9, label="SFP 9", media="SFP", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
-            SwitchPortSpec(port_idx=10, label="SFP 10", media="SFP", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
-        ),
+    "SG3210X-M2": _sw(
+        "SG3210X-M2", "Omada SG3210X-M2 (8× 2.5G + 2× 10G SFP+)", "US8P150", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((8, "2.5G", "2.5GE", 2500, False, "none"), (2, "SFP+", "SFP+", 10000, False, "none")),
     ),
-    "CRS326-24G-2S+RM": OmadaSwitchProfile(
-        model_key="CRS326-24G-2S+RM",
-        display_name="MikroTik CRS326-24G-2S+RM (24× GbE + 2× 10G SFP+ · Non-PoE)",
-        unifi_model="USW-Pro-24",
-        total_ports=26,
-        poe_budget_w=0.0,
+    "TL-SG3210": _sw(
+        "TL-SG3210", "TP-Link TL-SG3210 (8× GbE + 2× SFP · Non-PoE)", "US8P150", 0.0,
+        "Omada L2+ & 2.5G Multi-Gig (SG3)",
+        _make_ports((8, "Port", "GE", 1000, False, "none"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+
+    # === Omada Smart Managed (SG2) ===
+    "SG2428P": _sw(
+        "SG2428P", "Omada SG2428P (24× GbE PoE+ + 4× SFP · 250 W)", "USW-Pro-HD-24-POE", 250.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((24, "Port", "GE", 1000, True, "802.3af/at"), (4, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG2218P": _sw(
+        "SG2218P", "Omada SG2218P (16× GbE PoE+ + 2× SFP · 150 W)", "USW-16-POE", 150.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((16, "Port", "GE", 1000, True, "802.3af/at"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG2218": _sw(
+        "SG2218", "Omada SG2218 (16× GbE + 2× SFP · Non-PoE)", "USW-16-POE", 0.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((16, "Port", "GE", 1000, False, "none"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG2210XMP-M2": _sw(
+        "SG2210XMP-M2", "Omada SG2210XMP-M2 (8× 2.5G PoE+ + 2× 10G SFP+ · 160 W)", "US8P150", 160.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((8, "2.5G", "2.5GE", 2500, True, "802.3af/at"), (2, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "SG2210MP": _sw(
+        "SG2210MP", "Omada SG2210MP (8× GbE PoE+ + 2× SFP · 150 W)", "US8P150", 150.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((8, "Port", "GE", 1000, True, "802.3af/at"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "TL-SG2210P": _sw(
+        "TL-SG2210P", "TP-Link TL-SG2210P (8× GbE PoE+ + 2× SFP · 61 W)", "US8P150", 61.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((8, "Port", "GE", 1000, True, "802.3af/at"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "SG2016P": _sw(
+        "SG2016P", "Omada SG2016P (8× GbE PoE+ + 8× GbE · 120 W)", "USW-Lite-16-POE", 120.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((8, "Port", "GE", 1000, True, "802.3af/at"), (8, "Port", "GE", 1000, False, "none")),
+    ),
+    "TL-SG2008P": _sw(
+        "TL-SG2008P", "TP-Link TL-SG2008P (4× GbE PoE+ + 4× GbE · 62 W)", "US8P60", 62.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((4, "Port", "GE", 1000, True, "802.3af/at"), (4, "Port", "GE", 1000, False, "none")),
+    ),
+    "SG2008": _sw(
+        "SG2008", "Omada SG2008 (8× GbE · Non-PoE)", "US8", 0.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((8, "Port", "GE", 1000, False, "none")),
+    ),
+    "SG2005P-PD": _sw(
+        "SG2005P-PD", "Omada SG2005P-PD (1× PoE++ In + 4× GbE PoE+ Out · 64 W)", "USW-Flex", 64.0,
+        "Omada Smart Managed (SG2)",
+        _make_ports((4, "Port", "GE", 1000, True, "802.3af/at"), (1, "PoE-In", "GE", 1000, False, "none")),
+    ),
+
+    # === Omada Easy Managed / Agile (ES2) ===
+    "ES228GMP": _sw(
+        "ES228GMP", "Omada ES228GMP (24× GbE PoE+ + 2× GbE + 2× SFP · 384 W)", "USW-Pro-HD-24-POE", 384.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((24, "Port", "GE", 1000, True, "802.3af/at"), (2, "Port", "GE", 1000, False, "none"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "ES220GMP": _sw(
+        "ES220GMP", "Omada ES220GMP (16× GbE PoE+ + 2× GbE + 2× SFP · 250 W)", "USW-24-POE", 250.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((16, "Port", "GE", 1000, True, "802.3af/at"), (2, "Port", "GE", 1000, False, "none"), (2, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "ES210GMP": _sw(
+        "ES210GMP", "Omada ES210GMP (8× GbE PoE+ + 1× GbE + 1× SFP · 123 W)", "US8P150", 123.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((8, "Port", "GE", 1000, True, "802.3af/at"), (1, "Port", "GE", 1000, False, "none"), (1, "SFP", "SFP", 1000, False, "none")),
+    ),
+    "ES208G": _sw(
+        "ES208G", "Omada ES208G (8× GbE · Non-PoE)", "US8", 0.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((8, "Port", "GE", 1000, False, "none")),
+    ),
+    "ES206XPP-M2": _sw(
+        "ES206XPP-M2", "Omada ES206XPP-M2 (4× 2.5G PoE++ + 2× 10G SFP+ · 120 W)", "USW-Ultra", 120.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((4, "2.5G", "2.5GE", 2500, True, "802.3bt"), (2, "SFP+", "SFP+", 10000, False, "none")),
+    ),
+    "ES205GP": _sw(
+        "ES205GP", "Omada ES205GP (4× GbE PoE+ + 1× GbE · 65 W)", "USW-Flex", 65.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((4, "Port", "GE", 1000, True, "802.3af/at"), (1, "Port", "GE", 1000, False, "none")),
+    ),
+    "ES205G": _sw(
+        "ES205G", "Omada ES205G (5× GbE · Non-PoE)", "USW-Flex-Mini", 0.0,
+        "Omada Easy Managed (ES2)",
+        _make_ports((5, "Port", "GE", 1000, False, "none")),
+    ),
+
+    # === MikroTik RouterOS Switches ===
+    "CRS326-24G-2S+RM": _sw(
+        "CRS326-24G-2S+RM", "MikroTik CRS326-24G-2S+RM (24× GbE + 2× 10G SFP+ · Non-PoE)", "USW-Pro-24", 0.0,
+        "MikroTik RouterOS",
+        tuple(
+            [SwitchPortSpec(i, f"ether{i}", "GE", 1000, False, "none") for i in range(1, 25)]
+            + [
+                SwitchPortSpec(25, "sfp-sfpplus1", "SFP+", 10000, False, "none"),
+                SwitchPortSpec(26, "sfp-sfpplus2", "SFP+", 10000, False, "none"),
+            ]
+        ),
         vendor="mikrotik",
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"ether{i}",
-                    media="GE",
-                    max_speed_mbps=1000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 25)
-            ),
-            SwitchPortSpec(port_idx=25, label="sfp-sfpplus1", media="SFP+", max_speed_mbps=10000, poe_capable=False, poe_standard="none"),
-            SwitchPortSpec(port_idx=26, label="sfp-sfpplus2", media="SFP+", max_speed_mbps=10000, poe_capable=False, poe_standard="none"),
-        ),
     ),
-    "CRS317-1G-16S+RM": OmadaSwitchProfile(
-        model_key="CRS317-1G-16S+RM",
-        display_name="MikroTik CRS317-1G-16S+RM (1× GbE + 16× 10G SFP+ · Non-PoE)",
-        unifi_model="USW-Pro-Aggregation",
-        total_ports=17,
-        poe_budget_w=0.0,
-        vendor="mikrotik",
-        ports=(
-            SwitchPortSpec(port_idx=1, label="ether1", media="GE", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
-            *(
-                SwitchPortSpec(
-                    port_idx=i + 1,
-                    label=f"sfp-sfpplus{i}",
-                    media="SFP+",
-                    max_speed_mbps=10000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 17)
-            ),
+    "CRS317-1G-16S+RM": _sw(
+        "CRS317-1G-16S+RM", "MikroTik CRS317-1G-16S+RM (1× GbE + 16× 10G SFP+ · Non-PoE)", "USW-Pro-Aggregation", 0.0,
+        "MikroTik RouterOS",
+        tuple(
+            [SwitchPortSpec(1, "ether1", "GE", 1000, False, "none")]
+            + [SwitchPortSpec(i + 1, f"sfp-sfpplus{i}", "SFP+", 10000, False, "none") for i in range(1, 17)]
         ),
+        vendor="mikrotik",
     ),
-    "CRS312-4C+8XG-RM": OmadaSwitchProfile(
-        model_key="CRS312-4C+8XG-RM",
-        display_name="MikroTik CRS312-4C+8XG-RM (8× 10G RJ45 + 4× 10G Combo + 1× 1G Mgmt)",
-        unifi_model="US16XG",
-        total_ports=13,
-        poe_budget_w=0.0,
-        vendor="mikrotik",
-        ports=(
-            *(
-                SwitchPortSpec(
-                    port_idx=i,
-                    label=f"ether{i}",
-                    media="10GE",
-                    max_speed_mbps=10000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 9)
-            ),
-            *(
-                SwitchPortSpec(
-                    port_idx=8 + i,
-                    label=f"combo{i}",
-                    media="SFP+",
-                    max_speed_mbps=10000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 5)
-            ),
-            SwitchPortSpec(port_idx=13, label="ether9 (Mgmt)", media="GE", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
+    "CRS312-4C+8XG-RM": _sw(
+        "CRS312-4C+8XG-RM", "MikroTik CRS312-4C+8XG-RM (8× 10G RJ45 + 4× 10G Combo + 1× 1G Mgmt)", "US16XG", 0.0,
+        "MikroTik RouterOS",
+        tuple(
+            [SwitchPortSpec(i, f"ether{i}", "10GE", 10000, False, "none") for i in range(1, 9)]
+            + [SwitchPortSpec(8 + i, f"combo{i}", "SFP+", 10000, False, "none") for i in range(1, 5)]
+            + [SwitchPortSpec(13, "ether9 (Mgmt)", "GE", 1000, False, "none")]
         ),
+        vendor="mikrotik",
     ),
-    "CRS305-1G-4S+": OmadaSwitchProfile(
-        model_key="CRS305-1G-4S+",
-        display_name="MikroTik CRS305-1G-4S+IN (1× GbE + 4× 10G SFP+ · Non-PoE)",
-        unifi_model="USW-Aggregation",
-        total_ports=5,
-        poe_budget_w=0.0,
-        vendor="mikrotik",
-        ports=(
-            SwitchPortSpec(port_idx=1, label="ether1", media="GE", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
-            *(
-                SwitchPortSpec(
-                    port_idx=i + 1,
-                    label=f"sfp-sfpplus{i}",
-                    media="SFP+",
-                    max_speed_mbps=10000,
-                    poe_capable=False,
-                    poe_standard="none",
-                )
-                for i in range(1, 5)
-            ),
+    "CRS305-1G-4S+": _sw(
+        "CRS305-1G-4S+", "MikroTik CRS305-1G-4S+IN (1× GbE + 4× 10G SFP+ · Non-PoE)", "USW-Aggregation", 0.0,
+        "MikroTik RouterOS",
+        tuple(
+            [SwitchPortSpec(1, "ether1", "GE", 1000, False, "none")]
+            + [SwitchPortSpec(i + 1, f"sfp-sfpplus{i}", "SFP+", 10000, False, "none") for i in range(1, 5)]
         ),
+        vendor="mikrotik",
     ),
 }
 
@@ -283,7 +379,7 @@ AP_PROFILES: dict[str, OmadaApProfile] = {
         poe_standard="802.3at (PoE+)",
         max_power_w=12.8,
         wifi_standard="Wi-Fi 6 (2×2 MU-MIMO)",
-        recommended_note="Ideal für PoE+-Ports 1–8 (SG2210P) oder 1–4 (SG2008P) als AP-Trunk (Management-VLAN untagged + SSID-VLANs tagged).",
+        recommended_note="Ideal für PoE+-Ports als AP-Trunk (Management-VLAN untagged + SSID-VLANs tagged).",
     ),
     "EAP610": OmadaApProfile(
         model_key="EAP610",
@@ -293,7 +389,7 @@ AP_PROFILES: dict[str, OmadaApProfile] = {
         poe_standard="802.3at (PoE+)",
         max_power_w=11.0,
         wifi_standard="Wi-Fi 6 (2×2 MU-MIMO)",
-        recommended_note="Sparsamer Wi-Fi-6-AP (11 W max). Passt problemlos mehrfach ins 61 W / 62 W PoE-Budget.",
+        recommended_note="Sparsamer Wi-Fi-6-AP (11 W max).",
     ),
     "EAP773": OmadaApProfile(
         model_key="EAP773",
@@ -308,12 +404,21 @@ AP_PROFILES: dict[str, OmadaApProfile] = {
 }
 
 
+# Pre-sorted longest-first so 'SG3428XPP-M2' matches before 'SG3428X' or 'SG3428'
+_SORTED_SWITCH_MATCHERS: tuple[tuple[str, OmadaSwitchProfile], ...] = tuple(
+    sorted(
+        ((k.upper().replace("-", "").replace("TL", ""), v) for k, v in SWITCH_PROFILES.items()),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
+
+
 def match_switch_profile(raw_model: str | None) -> OmadaSwitchProfile | None:
     if not raw_model:
         return None
     norm = raw_model.upper().replace(" ", "").replace("-", "")
-    for key, profile in SWITCH_PROFILES.items():
-        clean_key = key.replace("-", "").replace("TL", "")
+    for clean_key, profile in _SORTED_SWITCH_MATCHERS:
         if clean_key in norm:
             return profile
     return None
@@ -350,7 +455,7 @@ def validate_port_plan(
         preset = str(item.get("preset") or "")
         if poe_enabled and not spec.poe_capable:
             errors.append(
-                f"{spec.label} auf {profile.model_key} unterstützt kein PoE (nur Ports mit 802.3af/at)."
+                f"{spec.label} auf {profile.model_key} unterstützt kein PoE (nur Ports mit 802.3af/at/bt)."
             )
             continue
 
@@ -375,7 +480,7 @@ def validate_port_plan(
         errors.append(
             f"PoE-Budget überschritten: {estimated_poe_w:.1f} W geschätzt > {profile.poe_budget_w:.1f} W Limit ({profile.model_key})."
         )
-    elif estimated_poe_w > profile.poe_budget_w * 0.85:
+    elif profile.poe_budget_w > 0 and estimated_poe_w > profile.poe_budget_w * 0.85:
         warnings.append(
             f"PoE-Auslastung hoch: {estimated_poe_w:.1f} W / {profile.poe_budget_w:.1f} W (>85 %)."
         )

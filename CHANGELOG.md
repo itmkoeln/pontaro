@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.21.0 (Build 27) — 2026-12-29 · *Milestone*
+**Vollständige TP-Link Omada Switch-Palette (40 Modelle: SX, SG6, SG3, SG2, ES2)**
+- Kompletter Katalog aller aktuellen Omada-Switch-Serien (`SX6632YF`, `SX3032F`/`16F`/`08F`, `SX3206HPP`, `SG6654X`/`XHP`, `SG6428X`/`XHP`, `SG3452*`, `SG3428XPP-M2`/`XMP`/`MP`/`XF`/`X`, `SG3218XP-M2`, `SG3210XHP-M2`/`X-M2`, `SG2428P`, `SG2218*`, `SG2210XMP-M2`/`MP`/`P`, `SG2016P`, `SG2008*`, `SG2005P-PD`, `ES228GMP`, `ES220GMP`, `ES210GMP`, `ES208G`, `ES206XPP-M2`, `ES205GP`/`G`) mit exakten Port-, 2.5G/10G/25G- & PoE/PoE++-Specs.
+- Longest-Match-Erkennung für verschachtelte Modellnamen (`SG3428XPP-M2` vs. `SG3428X` vs. `SG3428`).
+- Dynamisch nach Serien gruppiertes `<optgroup>`-Dropdown im Switch Port-Designer der Pontaro WebUI.
+
 ## 1.20.0 (Build 26) — 2026-12-29 · *Milestone*
 **Production Hardening & Audit-Fixes**
 - **WebUI-/API-Authentifizierung:** HTTP Basic Auth Middleware (`PONTARO_ADMIN_USER` / `PONTARO_ADMIN_PASS`, Constant-Time `hmac.compare_digest`) + Security-Header (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`).

@@ -66,6 +66,18 @@ def test_hardware_profile_matching() -> None:
     assert crs305.total_ports == 5
     assert crs305.ports[4].label == "sfp-sfpplus4" and crs305.ports[4].media == "SFP+"
 
+    # Full Omada lineup longest-match verification
+    assert match_switch_profile("SG3428XPP-M2 v1.0").model_key == "SG3428XPP-M2"
+    assert match_switch_profile("SG3428XMP v2.0").model_key == "SG3428XMP"
+    assert match_switch_profile("SG3428X v1.20").model_key == "SG3428X"
+    assert match_switch_profile("SG3428 v2.0").model_key == "SG3428"
+    assert match_switch_profile("SX6632YF v1.0").total_ports == 32
+    assert match_switch_profile("SX3206HPP v1.0").poe_budget_w == 200.0
+    assert match_switch_profile("SG3210XHP-M2 v2.0").ports[0].max_speed_mbps == 2500
+    assert match_switch_profile("ES228GMP v1.0").poe_budget_w == 384.0
+    assert match_switch_profile("SG2005P-PD v1.0").unifi_model == "USW-Flex"
+    assert len(SWITCH_PROFILES) >= 40
+
     eap660 = match_ap_profile("EAP660 HD(EU) v1.0")
     assert eap660 is not None
     assert eap660.unifi_model == "U6-Enterprise"

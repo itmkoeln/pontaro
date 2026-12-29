@@ -380,6 +380,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "XML-Escaping für FRITZ!Box TR-064 SOAP, MikroTik-Guard im Omada-Port-Push, Stale-Snapshot-Bereinigung und ENTRYPOINT ['pontaro'] im Dockerfile.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=21,
+        fix=0,
+        build=27,
+        date="2026-12-29",
+        kind="milestone",
+        title="Vollständige TP-Link Omada Switch-Palette (40 Modelle: SX, SG6, SG3, SG2, ES2)",
+        changes=(
+            "Kompletter Omada-Switch-Katalog (SX6632YF, SX3032F/16F/08F, SX3206HPP, SG6654X/XHP, SG6428X/XHP, SG3452*/3428*/3218*/3210*, SG2428P/2218*/2210*/2016P/2008*/2005P-PD, ES228/220/210/208/206/205) mit exakten Port-, 2.5G/10G/25G- & PoE/PoE++-Budgets.",
+            "Longest-Match-Erkennung für alle Modell-Präfixe (z. B. SG3428XPP-M2 vs. SG3428XMP vs. SG3428X vs. SG3428).",
+            "Dynamisch nach Serien gruppiertes Dropdown (<optgroup>) im Switch Port-Designer der WebUI.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
