@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from unifi_bridge.adapters.fritzbox import FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
+from unifi_bridge.adapters.mikrotik_profiles import MIKROTIK_CATALOG
 from unifi_bridge.adapters.omada import OmadaAdapter
 from unifi_bridge.adapters.omada_profiles import (
     AP_PROFILES,
@@ -381,10 +382,16 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             }
         )
 
+    def _all_switch_profiles():
+        combined = dict(SWITCH_PROFILES)
+        for k, entry in MIKROTIK_CATALOG.items():
+            combined[k] = entry.profile
+        return combined
+
     async def handle_omada_profiles(_request: web.Request) -> web.Response:
         return web.json_response(
             {
-                "switches": {k: v.to_dict() for k, v in SWITCH_PROFILES.items()},
+                "switches": {k: v.to_dict() for k, v in _all_switch_profiles().items()},
                 "aps": {k: v.to_dict() for k, v in AP_PROFILES.items()},
             }
         )
@@ -392,7 +399,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     async def handle_omada_ports_validate(request: web.Request) -> web.Response:
         body = await request.json()
         model_key = str(body.get("model_key") or "")
-        profile = SWITCH_PROFILES.get(model_key)
+        profile = _all_switch_profiles().get(model_key)
         if profile is None:
             return web.json_response({"error": f"Unbekanntes Switch-Modell: {model_key}"}, status=400)
         ports = body.get("ports") or []
@@ -404,7 +411,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         switch_mac = str(body.get("switch_mac") or "").strip()
         ports = body.get("ports") or []
 
-        profile = SWITCH_PROFILES.get(model_key)
+        profile = _all_switch_profiles().get(model_key)
         if profile is None:
             return web.json_response({"error": f"Unbekanntes Switch-Modell: {model_key}"}, status=400)
         if profile.vendor != "omada":

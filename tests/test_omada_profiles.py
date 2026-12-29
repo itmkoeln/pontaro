@@ -78,6 +78,18 @@ def test_hardware_profile_matching() -> None:
     assert match_switch_profile("SG2005P-PD v1.0").unifi_model == "USW-Flex"
     assert len(SWITCH_PROFILES) >= 40
 
+    # MikroTik RouterOS-only catalog (zero SwOS CSS*)
+    from unifi_bridge.adapters.mikrotik_profiles import MIKROTIK_CATALOG, match_mikrotik_profile
+
+    assert len(MIKROTIK_CATALOG) == 34
+    assert not any(k.startswith("CSS") for k in MIKROTIK_CATALOG)
+    assert match_mikrotik_profile("CRS328-24P-4S+RM").profile.unifi_model == "USW-Pro-HD-24-POE"
+    assert match_mikrotik_profile("CRS520-4XS-16XQ-RM").profile.unifi_model == "USW-Pro-Aggregation"
+    assert match_mikrotik_profile("CCR2216-1G-12XS-2XQ").role.value == "gateway"
+    assert match_mikrotik_profile("RB5009UPr+S+IN").profile.poe_budget_w == 130.0
+    assert match_mikrotik_profile("L009UiGS-RM").profile.unifi_model == "UGW4"
+    assert match_mikrotik_profile("CSS326-24G-2S+RM") is None
+
     eap660 = match_ap_profile("EAP660 HD(EU) v1.0")
     assert eap660 is not None
     assert eap660.unifi_model == "U6-Enterprise"

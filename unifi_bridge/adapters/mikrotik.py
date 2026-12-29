@@ -23,6 +23,7 @@ from unifi_bridge.adapters.base import (
     VapInfo,
     VendorAdapter,
 )
+from unifi_bridge.adapters.mikrotik_profiles import match_mikrotik_profile
 from unifi_bridge.config import MikrotikDeviceConfig, normalize_mac
 
 logger = logging.getLogger(__name__)
@@ -109,26 +110,11 @@ def _freq_to_radio_and_channel(freq_mhz: int) -> tuple[str, int]:
     return "na", 36
 
 
-_MIKROTIK_BOARD_UNIFI_MODELS: dict[str, tuple[DeviceRole, str]] = {
-    "CRS326-24G-2S+RM": (DeviceRole.SWITCH, "USW-Pro-24"),
-    "CRS326-24G-2S+": (DeviceRole.SWITCH, "USW-Pro-24"),
-    "CRS317-1G-16S+RM": (DeviceRole.SWITCH, "USW-Pro-Aggregation"),
-    "CRS317-1G-16S+": (DeviceRole.SWITCH, "USW-Pro-Aggregation"),
-    "CRS312-4C+8XG-RM": (DeviceRole.SWITCH, "US16XG"),
-    "CRS312-4C+8XG": (DeviceRole.SWITCH, "US16XG"),
-    "CRS305-1G-4S+IN": (DeviceRole.SWITCH, "USW-Aggregation"),
-    "CRS305-1G-4S+": (DeviceRole.SWITCH, "USW-Aggregation"),
-}
-
-
 def match_mikrotik_board(board_name: str | None) -> tuple[DeviceRole, str] | None:
-    if not board_name:
+    entry = match_mikrotik_profile(board_name)
+    if entry is None:
         return None
-    norm = board_name.upper().strip()
-    for key, val in _MIKROTIK_BOARD_UNIFI_MODELS.items():
-        if key in norm:
-            return val
-    return None
+    return (entry.role, entry.profile.unifi_model)
 
 
 class MikrotikAdapter(VendorAdapter):

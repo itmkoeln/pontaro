@@ -394,6 +394,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Dynamisch nach Serien gruppiertes Dropdown (<optgroup>) im Switch Port-Designer der WebUI.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=22,
+        fix=0,
+        build=28,
+        date="2026-12-29",
+        kind="milestone",
+        title="Vollständige MikroTik RouterOS Switch- & Ethernet-Router-Palette (34 Modelle, ohne SwOS CSS*)",
+        changes=(
+            "Neues Modul mikrotik_profiles.py mit 20 RouterOS-Switches (CRS304..CRS354, CRS418, CRS504..CRS520, netPower 16P) und 14 RouterOS-Ethernet-Routern (CCR2004/2116/2216, RB5009/4011/3011, L009, hEX/S/PoE, PowerBox Pro).",
+            "Automatische RouterBOARD- & Rollen-Erkennung (Gateway vs. Switch) inkl. 25G/40G/100G-Mapping und Einbindung im Port-Designer.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

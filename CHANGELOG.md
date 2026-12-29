@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.22.0 (Build 28) — 2026-12-29 · *Milestone*
+**Vollständige MikroTik RouterOS Switch- & Ethernet-Router-Palette (34 Modelle, ohne SwOS `CSS*`)**
+- Neues Modul `mikrotik_profiles.py` mit **20 RouterOS-Switches** (`CRS304`–`CRS354`, `CRS418`, `CRS504`–`CRS520`, `netPower 16P`) und **14 RouterOS-Ethernet-Routern** (`CCR2004`/`2116`/`2216`, `RB5009`/`4011`/`3011`, `L009`, `hEX`/`S`/`PoE`, `PowerBox Pro`).
+- Automatische RouterBOARD-Erkennung & UniFi-Modell-/Rollen-Mapping (`Gateway` vs. `Switch`) inkl. 25G/40G/100G-Ports und Einbindung im Port-Designer.
+
 ## 1.21.0 (Build 27) — 2026-12-29 · *Milestone*
 **Vollständige TP-Link Omada Switch-Palette (40 Modelle: SX, SG6, SG3, SG2, ES2)**
 - Kompletter Katalog aller aktuellen Omada-Switch-Serien (`SX6632YF`, `SX3032F`/`16F`/`08F`, `SX3206HPP`, `SG6654X`/`XHP`, `SG6428X`/`XHP`, `SG3452*`, `SG3428XPP-M2`/`XMP`/`MP`/`XF`/`X`, `SG3218XP-M2`, `SG3210XHP-M2`/`X-M2`, `SG2428P`, `SG2218*`, `SG2210XMP-M2`/`MP`/`P`, `SG2016P`, `SG2008*`, `SG2005P-PD`, `ES228GMP`, `ES220GMP`, `ES210GMP`, `ES208G`, `ES206XPP-M2`, `ES205GP`/`G`) mit exakten Port-, 2.5G/10G/25G- & PoE/PoE++-Specs.
