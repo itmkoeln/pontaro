@@ -6,6 +6,7 @@ import logging
 import re
 import time
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape as xml_escape
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -90,7 +91,7 @@ def _parse_int(val: Any, default: int = 0) -> int:
 def _build_soap_envelope(service_type: str, action: str, arguments: dict[str, Any] | None = None) -> bytes:
     args_xml = ""
     if arguments:
-        args_xml = "".join(f"<{k}>{v}</{k}>" for k, v in arguments.items())
+        args_xml = "".join(f"<{k}>{xml_escape(str(v))}</{k}>" for k, v in arguments.items())
     xml = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '

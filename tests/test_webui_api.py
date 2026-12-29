@@ -91,6 +91,70 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.19.0 (Build ")
+        assert cl_data["current"]["display"].startswith("1.20.0 (Build ")
+
+    await daemon.stop()
+
+
+@pytest.mark.asyncio
+async def test_production_auth_secret_redaction_and_guards(tmp_path: Path) -> None:
+    import base64
+    from unifi_bridge.config import ApiServerConfig, OpnsenseConfig
+
+    cfg = BridgeConfig(
+        database_url="postgresql+asyncpg://user:supersecretdb@postgres:5432/pontaro",
+        state_file=str(tmp_path / "state.json"),
+        runtime_config_file=str(tmp_path / "config.json"),
+        api=ApiServerConfig(admin_username="admin", admin_password="hardened-password"),
+        unifi=UnifiConfig(inform_url="http://10.11.0.10:8080/inform", password="unifi-admin-pw"),
+        opnsense=OpnsenseConfig(url="https://10.11.0.1", api_key="opn-key", api_secret="opn-super-secret"),
+    )
+    daemon = BridgeDaemon(cfg)
+    app = create_web_app(daemon)
+    auth_hdr = {
+        "Authorization": "Basic " + base64.b64encode(b"admin:hardened-password").decode("ascii")
+    }
+
+    async with TestClient(TestServer(app)) as client:
+        # 1. /health stays open for Docker healthchecks without auth
+        health = await client.get("/health")
+        assert health.status == 200
+        assert health.headers["X-Frame-Options"] == "DENY"
+        assert health.headers["X-Content-Type-Options"] == "nosniff"
+
+        # 2. Protected endpoints reject unauthenticated requests
+        assert (await client.get("/")).status == 401
+        assert (await client.get("/api/config")).status == 401
+
+        # 3. Authenticated GET /api/config redacts secrets and omits database_url
+        cfg_resp = await client.get("/api/config", headers=auth_hdr)
+        assert cfg_resp.status == 200
+        assert cfg_resp.headers["Cache-Control"] == "no-store"
+        redacted = await cfg_resp.json()
+        assert "database_url" not in redacted
+        assert redacted["opnsense"]["api_secret"] == "__REDACTED__"
+        assert redacted["unifi"]["password"] == "__REDACTED__"
+
+        # 4. PUT /api/config preserves redacted secrets and database_url
+        redacted["opnsense"]["name"] = "OPNsense-Hardened"
+        put_resp = await client.put("/api/config", json=redacted, headers=auth_hdr)
+        assert put_resp.status == 200
+        assert daemon.config.opnsense is not None
+        assert daemon.config.opnsense.api_secret == "opn-super-secret"
+        assert daemon.config.database_url == "postgresql+asyncpg://user:supersecretdb@postgres:5432/pontaro"
+
+        # 5. MikroTik switch rejected on Omada apply endpoint, allowed on validate
+        val_resp = await client.post(
+            "/api/omada/ports/validate",
+            json={"model_key": "CRS326-24G-2S+RM", "ports": []},
+            headers=auth_hdr,
+        )
+        assert val_resp.status == 200
+        apply_resp = await client.post(
+            "/api/omada/ports/apply",
+            json={"model_key": "CRS326-24G-2S+RM", "switch_mac": "48:a9:8a:11:22:33", "ports": []},
+            headers=auth_hdr,
+        )
+        assert apply_resp.status == 400
 
     await daemon.stop()

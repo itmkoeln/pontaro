@@ -76,6 +76,14 @@ class ApiServerConfig(BaseModel):
     enabled: bool = True
     host: str = "0.0.0.0"
     port: int = Field(default=8090, ge=1, le=65535)
+    admin_username: str | None = Field(
+        default=None,
+        description="Optional HTTP Basic Auth username for WebUI/API (env: PONTARO_ADMIN_USER)",
+    )
+    admin_password: str | None = Field(
+        default=None,
+        description="Optional HTTP Basic Auth password for WebUI/API (env: PONTARO_ADMIN_PASS)",
+    )
 
 
 class OpnsenseConfig(BaseModel):
@@ -271,6 +279,8 @@ def load_config_from_env() -> BridgeConfig:
             "enabled": _env_bool("API_ENABLED", True),
             "host": os.environ.get("API_HOST", "0.0.0.0"),
             "port": int(os.environ.get("API_PORT", "8090")),
+            "admin_username": os.environ.get("PONTARO_ADMIN_USER") or None,
+            "admin_password": os.environ.get("PONTARO_ADMIN_PASS") or None,
         },
     }
 
@@ -376,6 +386,8 @@ def default_bootstrap_config() -> BridgeConfig:
             enabled=True,
             host=os.environ.get("API_HOST", "0.0.0.0"),
             port=int(os.environ.get("API_PORT", "8090")),
+            admin_username=os.environ.get("PONTARO_ADMIN_USER") or None,
+            admin_password=os.environ.get("PONTARO_ADMIN_PASS") or None,
         ),
     )
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import copy
+import hmac
 import logging
 import time
 from pathlib import Path
@@ -43,6 +46,69 @@ from unifi_bridge.version import (
 logger = logging.getLogger(__name__)
 
 _WEB_DIR = Path(__file__).parent / "web"
+REDACTED_SENTINEL = "__REDACTED__"
+
+
+def _redact_config(cfg_dict: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of the config safe for API responses (no DB URL or plaintext secrets)."""
+    out = copy.deepcopy(cfg_dict)
+    out.pop("database_url", None)
+
+    if isinstance(out.get("api"), dict) and out["api"].get("admin_password"):
+        out["api"]["admin_password"] = REDACTED_SENTINEL
+
+    if isinstance(out.get("unifi"), dict):
+        for key in ("password", "api_key"):
+            if out["unifi"].get(key):
+                out["unifi"][key] = REDACTED_SENTINEL
+
+    if isinstance(out.get("opnsense"), dict) and out["opnsense"].get("api_secret"):
+        out["opnsense"]["api_secret"] = REDACTED_SENTINEL
+
+    if isinstance(out.get("omada"), dict):
+        for key in ("client_secret", "password"):
+            if out["omada"].get(key):
+                out["omada"][key] = REDACTED_SENTINEL
+
+    for list_key in ("mikrotik", "fritzbox"):
+        for item in out.get(list_key) or []:
+            if isinstance(item, dict) and item.get("password"):
+                item["password"] = REDACTED_SENTINEL
+
+    return out
+
+
+def _restore_redacted_secrets(incoming: dict[str, Any], existing: dict[str, Any]) -> dict[str, Any]:
+    """Restore any '__REDACTED__' secret fields from the currently active config."""
+    merged = copy.deepcopy(incoming)
+
+    def _restore_field(section: str, key: str) -> None:
+        inc_sec = merged.get(section)
+        ext_sec = existing.get(section)
+        if isinstance(inc_sec, dict) and isinstance(ext_sec, dict):
+            if inc_sec.get(key) == REDACTED_SENTINEL:
+                inc_sec[key] = ext_sec.get(key)
+
+    _restore_field("api", "admin_password")
+    _restore_field("unifi", "password")
+    _restore_field("unifi", "api_key")
+    _restore_field("opnsense", "api_secret")
+    _restore_field("omada", "client_secret")
+    _restore_field("omada", "password")
+
+    for list_key in ("mikrotik", "fritzbox"):
+        ext_items = existing.get(list_key) or []
+        ext_by_url = {
+            str(x.get("url") or "").rstrip("/"): x for x in ext_items if isinstance(x, dict)
+        }
+        for idx, item in enumerate(merged.get(list_key) or []):
+            if isinstance(item, dict) and item.get("password") == REDACTED_SENTINEL:
+                match = ext_by_url.get(str(item.get("url") or "").rstrip("/"))
+                if match is None and idx < len(ext_items) and isinstance(ext_items[idx], dict):
+                    match = ext_items[idx]
+                item["password"] = match.get("password", "") if match else ""
+
+    return merged
 
 
 def _serialize_test_snapshots(snapshots: list[Any]) -> list[dict[str, Any]]:
@@ -64,7 +130,39 @@ def _serialize_test_snapshots(snapshots: list[Any]) -> list[dict[str, Any]]:
 
 
 def create_web_app(daemon: BridgeDaemon) -> web.Application:
-    app = web.Application()
+    @web.middleware
+    async def security_and_auth_middleware(request: web.Request, handler):
+        # Optional HTTP Basic Auth when PONTARO_ADMIN_PASS / api.admin_password is configured
+        admin_pass = daemon.config.api.admin_password
+        if admin_pass and request.path != "/health":
+            expected_user = daemon.config.api.admin_username or "admin"
+            auth_hdr = request.headers.get("Authorization", "")
+            authorized = False
+            if auth_hdr.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(auth_hdr[6:].strip()).decode("utf-8")
+                    user_part, pass_part = decoded.split(":", 1)
+                    authorized = hmac.compare_digest(user_part, expected_user) and hmac.compare_digest(
+                        pass_part, admin_pass
+                    )
+                except Exception:
+                    authorized = False
+            if not authorized:
+                return web.Response(
+                    text="Unauthorized",
+                    status=401,
+                    headers={"WWW-Authenticate": 'Basic realm="Pontaro"'},
+                )
+
+        response = await handler(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    app = web.Application(middlewares=[security_and_auth_middleware])
 
     async def handle_index(_request: web.Request) -> web.Response:
         index_file = _WEB_DIR / "index.html"
@@ -88,7 +186,6 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                 "version": VERSION_STRING,
                 "build": BUILD_NUMBER,
                 "full_version": FULL_VERSION,
-                "inform_url": status["inform_url"],
                 "database": {
                     "enabled": daemon.database is not None,
                     "connected": db_ok if daemon.database is not None else False,
@@ -98,7 +195,8 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                 "devices_total": status["devices_total"],
                 "devices_communicating": status["devices_communicating"],
                 "devices_adopted": status["devices_adopted"],
-            }
+            },
+            status=200 if db_ok else 503,
         )
 
     async def handle_events(request: web.Request) -> web.Response:
@@ -121,7 +219,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         return web.json_response(daemon.get_status())
 
     async def handle_get_config(_request: web.Request) -> web.Response:
-        return web.json_response(daemon.config.model_dump(mode="json"))
+        return web.json_response(_redact_config(daemon.config.model_dump(mode="json")))
 
     async def handle_put_config(request: web.Request) -> web.Response:
         try:
@@ -129,10 +227,14 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         except Exception as exc:
             return web.json_response({"error": f"Invalid JSON: {exc}"}, status=400)
 
-        # Preserve immutable runtime/state file paths unless explicitly provided
+        existing_dump = daemon.config.model_dump(mode="json")
+        body = _restore_redacted_secrets(body, existing_dump)
+
+        # Preserve immutable runtime/state/db/api settings unless explicitly provided
+        body.setdefault("database_url", daemon.config.database_url)
         body.setdefault("state_file", daemon.config.state_file)
         body.setdefault("runtime_config_file", daemon.config.runtime_config_file)
-        body.setdefault("api", daemon.config.api.model_dump(mode="json"))
+        body.setdefault("api", existing_dump["api"])
 
         try:
             new_cfg = BridgeConfig.model_validate(body)
@@ -143,7 +245,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         return web.json_response(
             {
                 "status": "saved",
-                "config": daemon.config.model_dump(mode="json"),
+                "config": _redact_config(daemon.config.model_dump(mode="json")),
             }
         )
 
@@ -180,6 +282,13 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         state = daemon.state_store.reset_adoption(mac)
         if state is None:
             return web.json_response({"error": f"Unknown device MAC: {mac}"}, status=404)
+        if daemon.database is not None:
+            await daemon.database.upsert_state(state)
+            await daemon.database.log_event(
+                "adopt_reset",
+                f"Adoption-Key für {mac} zurückgesetzt",
+                device_mac=mac,
+            )
         return web.json_response({"mac": mac, "adopted": state.adopted, "cfgversion": state.cfgversion})
 
     async def handle_test_vendor(request: web.Request) -> web.Response:
@@ -298,6 +407,11 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         profile = SWITCH_PROFILES.get(model_key)
         if profile is None:
             return web.json_response({"error": f"Unbekanntes Switch-Modell: {model_key}"}, status=400)
+        if profile.vendor != "omada":
+            return web.json_response(
+                {"error": f"{model_key} ist ein {profile.vendor}-Switch und kann nicht über die Omada-API gepusht werden."},
+                status=400,
+            )
         validation = validate_port_plan(profile, ports)
         if not validation["valid"]:
             return web.json_response({"error": "Port-Plan ungültig", "validation": validation}, status=422)

@@ -222,6 +222,17 @@ class BridgeDaemon:
         except Exception as exc:
             self._adapter_errors[managed.name] = str(exc)
             raise
+        seen_macs = {snap.mac for snap in snapshots}
+        # Prune stale snapshots that were previously owned by this adapter but removed
+        stale_macs = [
+            mac
+            for mac, owner in list(self._owner_by_mac.items())
+            if owner is managed.adapter and mac not in seen_macs
+        ]
+        for mac in stale_macs:
+            self._snapshots.pop(mac, None)
+            self._owner_by_mac.pop(mac, None)
+
         for snap in snapshots:
             self._snapshots[snap.mac] = snap
             self._owner_by_mac[snap.mac] = managed.adapter

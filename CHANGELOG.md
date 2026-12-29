@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.20.0 (Build 26) — 2026-12-29 · *Milestone*
+**Production Hardening & Audit-Fixes**
+- **WebUI-/API-Authentifizierung:** HTTP Basic Auth Middleware (`PONTARO_ADMIN_USER` / `PONTARO_ADMIN_PASS`, Constant-Time `hmac.compare_digest`) + Security-Header (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`).
+- **Secret-Maskierung:** `GET /api/config` entfernt `database_url` und maskiert alle Passwörter/Secrets (`__REDACTED__`); `PUT /api/config` behält unveränderte Secrets sowie `database_url` automatisch bei.
+- **Audit-Bugfixes:** PostgreSQL-Sync bei `adopt-reset`, HTTP `503` in `/health` bei DB-Ausfall, XML-Escaping in FRITZ!Box TR-064 SOAP, MikroTik-Guard in `POST /api/omada/ports/apply`, Stale-Snapshot-Bereinigung im Daemon und `ENTRYPOINT ["pontaro"]` im `Dockerfile`.
+
 ## 1.19.0 (Build 25) — 2026-12-29 · *Milestone*
 **MikroTik CRS305-1G-4S+ (`CRS305-1G-4S+IN`) Hardware-Profil ergänzt**
 - Automatische RouterBOARD-Erkennung in `mikrotik.py` für **CRS305-1G-4S+ / CRS305-1G-4S+IN** (1× GbE + 4× 10G SFP+ = 5 Ports → UniFi **`USW-Aggregation`**).

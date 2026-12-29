@@ -365,6 +365,21 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "CRS305-1G-4S+ (ether1 + sfp-sfpplus1..4) im visuellen Switch Port-Designer auswählbar.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=20,
+        fix=0,
+        build=26,
+        date="2026-12-29",
+        kind="milestone",
+        title="Production Hardening & Audit-Fixes",
+        changes=(
+            "HTTP Basic Auth Middleware (PONTARO_ADMIN_USER/PASS mit hmac.compare_digest) + Security-Header (X-Frame-Options, nosniff, Referrer-Policy, no-store).",
+            "Secret-Maskierung (__REDACTED__) in GET /api/config (database_url wird nie ausgeliefert) inkl. automatischer Wiederherstellung bei PUT /api/config.",
+            "PostgreSQL-Sync bei adopt-reset, Erhalt von database_url beim Config-Save, HTTP 503 bei DB-Ausfall in /health.",
+            "XML-Escaping für FRITZ!Box TR-064 SOAP, MikroTik-Guard im Omada-Port-Push, Stale-Snapshot-Bereinigung und ENTRYPOINT ['pontaro'] im Dockerfile.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

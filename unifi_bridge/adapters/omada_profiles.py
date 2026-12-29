@@ -23,11 +23,13 @@ class OmadaSwitchProfile:
     total_ports: int
     poe_budget_w: float
     ports: tuple[SwitchPortSpec, ...]
+    vendor: str = "omada"
 
     def to_dict(self) -> dict[str, object]:
         return {
             "model_key": self.model_key,
             "display_name": self.display_name,
+            "vendor": self.vendor,
             "unifi_model": self.unifi_model,
             "total_ports": self.total_ports,
             "poe_budget_w": self.poe_budget_w,
@@ -166,6 +168,7 @@ SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
         unifi_model="USW-Pro-24",
         total_ports=26,
         poe_budget_w=0.0,
+        vendor="mikrotik",
         ports=(
             *(
                 SwitchPortSpec(
@@ -188,6 +191,7 @@ SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
         unifi_model="USW-Pro-Aggregation",
         total_ports=17,
         poe_budget_w=0.0,
+        vendor="mikrotik",
         ports=(
             SwitchPortSpec(port_idx=1, label="ether1", media="GE", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
             *(
@@ -209,6 +213,7 @@ SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
         unifi_model="US16XG",
         total_ports=13,
         poe_budget_w=0.0,
+        vendor="mikrotik",
         ports=(
             *(
                 SwitchPortSpec(
@@ -241,6 +246,7 @@ SWITCH_PROFILES: dict[str, OmadaSwitchProfile] = {
         unifi_model="USW-Aggregation",
         total_ports=5,
         poe_budget_w=0.0,
+        vendor="mikrotik",
         ports=(
             SwitchPortSpec(port_idx=1, label="ether1", media="GE", max_speed_mbps=1000, poe_capable=False, poe_standard="none"),
             *(
