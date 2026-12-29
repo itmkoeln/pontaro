@@ -1,0 +1,143 @@
+# ==============================================================================
+# Portainer Stack — Pontaro v1.19.0 (Build 25) + PostgreSQL 16
+# Multi-Vendor UniFi Inform Proxy:
+#   OPNsense Dual-WAN (UXGPRO) + TP-Link Omada + MikroTik RouterOS + AVM FRITZ!Box
+# ==============================================================================
+# Deployment in Portainer:
+#   1. Image einmalig auf dem Docker-Host bauen:
+#        docker build -t pontaro:latest .
+#   2. Diesen Stack in Portainer unter "Stacks -> Add stack -> Web editor" einfügen.
+#   3. In Portainer unter "Environment variables" mindestens POSTGRES_PASSWORD setzen
+#      (alle Geräte können alternativ auch komplett live in der WebUI konfiguriert werden!).
+#   4. "Deploy the stack" klicken -> WebUI öffnen unter: http://<docker-host>:8090
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pontaro-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pontaro}
+      POSTGRES_USER: ${POSTGRES_USER:-pontaro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+    volumes:
+      - pontaro_pgdata:/var/lib/postgresql/data
+    networks:
+      - pontaro_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pontaro} -d ${POSTGRES_DB:-pontaro}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  pontaro:
+    image: pontaro:latest
+    container_name: pontaro
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8090}:8090"
+    networks:
+      - pontaro_net
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-pontaro}:${POSTGRES_PASSWORD:-changeme_strong_password}@postgres:5432/${POSTGRES_DB:-pontaro}"
+      STATE_FILE: /data/state.json
+      RUNTIME_CONFIG_FILE: /data/config.json
+      API_ENABLED: "true"
+      API_HOST: "0.0.0.0"
+      API_PORT: "8090"
+
+      # --- UniFi Network Controller ---
+      UNIFI_INFORM_URL: ${UNIFI_INFORM_URL:-http://10.11.0.10:8080/inform}
+      UNIFI_CIPHER: ${UNIFI_CIPHER:-gcm}
+      UNIFI_COMPRESS: ${UNIFI_COMPRESS:-true}
+      UNIFI_VERIFY_SSL: ${UNIFI_VERIFY_SSL:-false}
+      UNIFI_INFORM_INTERVAL: ${UNIFI_INFORM_INTERVAL:-15}
+      UNIFI_ALLOW_UPDATES: ${UNIFI_ALLOW_UPDATES:-false}
+      # Optional: UniFi Management API (für Config-Import -> UniFi, auch in WebUI pflegbar)
+      UNIFI_CONTROLLER_URL: ${UNIFI_CONTROLLER_URL:-}
+      UNIFI_SITE: ${UNIFI_SITE:-default}
+      UNIFI_IS_OS: ${UNIFI_IS_OS:-auto}
+      UNIFI_API_KEY: ${UNIFI_API_KEY:-}
+      UNIFI_USERNAME: ${UNIFI_USERNAME:-}
+      UNIFI_PASSWORD: ${UNIFI_PASSWORD:-}
+
+      # --- OPNsense Dual-WAN Gateway (UXGPRO · 10G VMXNET3) ---
+      OPNSENSE_ENABLED: ${OPNSENSE_ENABLED:-false}
+      OPNSENSE_NAME: ${OPNSENSE_NAME:-OPNsense-GW}
+      OPNSENSE_URL: ${OPNSENSE_URL:-https://10.11.0.1}
+      OPNSENSE_API_KEY: ${OPNSENSE_API_KEY:-}
+      OPNSENSE_API_SECRET: ${OPNSENSE_API_SECRET:-}
+      OPNSENSE_VERIFY_SSL: ${OPNSENSE_VERIFY_SSL:-false}
+      OPNSENSE_UNIFI_MODEL: ${OPNSENSE_UNIFI_MODEL:-UXGPRO}
+      OPNSENSE_WAN_INTERFACE: ${OPNSENSE_WAN_INTERFACE:-wan}
+      OPNSENSE_WAN2_INTERFACE: ${OPNSENSE_WAN2_INTERFACE:-opt1}
+      OPNSENSE_BLOCK_ALIAS: ${OPNSENSE_BLOCK_ALIAS:-unifi_bridge_blocked}
+
+      # --- TP-Link Omada SDN (SG3428MP, TL-SG2210P, TL-SG2008P, TL-SG3210, EAP773/660/620/610) ---
+      OMADA_ENABLED: ${OMADA_ENABLED:-false}
+      OMADA_NAME: ${OMADA_NAME:-Omada-SDN}
+      OMADA_URL: ${OMADA_URL:-}
+      OMADA_ID: ${OMADA_ID:-}
+      OMADA_SITE_ID: ${OMADA_SITE_ID:-}
+      OMADA_AUTH_MODE: ${OMADA_AUTH_MODE:-openapi}
+      OMADA_CLIENT_ID: ${OMADA_CLIENT_ID:-}
+      OMADA_CLIENT_SECRET: ${OMADA_CLIENT_SECRET:-}
+      OMADA_USERNAME: ${OMADA_USERNAME:-}
+      OMADA_PASSWORD: ${OMADA_PASSWORD:-}
+      OMADA_VERIFY_SSL: ${OMADA_VERIFY_SSL:-false}
+
+      # --- MikroTik RouterOS v7+ (Auto-Erkennung: CRS326, CRS317, CRS312, CRS305) ---
+      MIKROTIK_USER: ${MIKROTIK_USER:-pontaro}
+      MIKROTIK_PASS: ${MIKROTIK_PASS:-}
+      MIKROTIK_1_NAME: ${MIKROTIK_1_NAME:-CRS326-24G-2S+RM}
+      MIKROTIK_1_URL: ${MIKROTIK_1_URL:-}
+      MIKROTIK_1_ROLE: ${MIKROTIK_1_ROLE:-switch}
+      MIKROTIK_2_NAME: ${MIKROTIK_2_NAME:-CRS317-1G-16S+RM}
+      MIKROTIK_2_URL: ${MIKROTIK_2_URL:-}
+      MIKROTIK_2_ROLE: ${MIKROTIK_2_ROLE:-switch}
+      MIKROTIK_3_NAME: ${MIKROTIK_3_NAME:-CRS312-4C+8XG-RM}
+      MIKROTIK_3_URL: ${MIKROTIK_3_URL:-}
+      MIKROTIK_3_ROLE: ${MIKROTIK_3_ROLE:-switch}
+      MIKROTIK_4_NAME: ${MIKROTIK_4_NAME:-CRS305-1G-4S+}
+      MIKROTIK_4_URL: ${MIKROTIK_4_URL:-}
+      MIKROTIK_4_ROLE: ${MIKROTIK_4_ROLE:-switch}
+
+      # --- AVM FRITZ!Box TR-064 (5690 Pro, 6850 5G v1, 6850 LTE v1) ---
+      FRITZBOX_USER: ${FRITZBOX_USER:-}
+      FRITZBOX_PASS: ${FRITZBOX_PASS:-}
+      FRITZBOX_1_NAME: ${FRITZBOX_1_NAME:-FRITZ!Box 5690 Pro}
+      FRITZBOX_1_URL: ${FRITZBOX_1_URL:-}
+      FRITZBOX_1_MODEL: ${FRITZBOX_1_MODEL:-5690 Pro}
+      FRITZBOX_1_ROLE: ${FRITZBOX_1_ROLE:-gateway}
+      FRITZBOX_2_NAME: ${FRITZBOX_2_NAME:-FRITZ!Box 6850 5G}
+      FRITZBOX_2_URL: ${FRITZBOX_2_URL:-}
+      FRITZBOX_2_MODEL: ${FRITZBOX_2_MODEL:-6850 5G}
+      FRITZBOX_2_ROLE: ${FRITZBOX_2_ROLE:-gateway}
+      FRITZBOX_3_NAME: ${FRITZBOX_3_NAME:-FRITZ!Box 6850 LTE}
+      FRITZBOX_3_URL: ${FRITZBOX_3_URL:-}
+      FRITZBOX_3_MODEL: ${FRITZBOX_3_MODEL:-6850 LTE}
+      FRITZBOX_3_ROLE: ${FRITZBOX_3_ROLE:-gateway}
+
+    volumes:
+      - pontaro_data:/data
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  pontaro_net:
+    driver: bridge
+
+volumes:
+  pontaro_pgdata:
+  pontaro_data:

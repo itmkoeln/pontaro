@@ -1,0 +1,368 @@
+"""Builds authentic UniFi Inform JSON payloads from normalized DeviceSnapshots."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from unifi_bridge.adapters.base import DeviceRole, DeviceSnapshot
+from unifi_bridge.protocol.state import DeviceAdoptState
+
+
+def build_inform_payload(
+    snapshot: DeviceSnapshot,
+    state: DeviceAdoptState,
+    inform_url: str,
+    *,
+    allow_unifi_updates: bool = False,
+) -> dict[str, Any]:
+    """Build a UniFi Controller compatible Inform JSON payload."""
+    now = int(time.time())
+    is_default = not state.adopted
+
+    upd = snapshot.update_status
+    reported_version = snapshot.firmware_version
+    device_state = 2 if state.adopted else 0
+    if upd is not None:
+        if upd.upgrading:
+            device_state = 4  # UniFi 'Updating...'
+        elif upd.available and allow_unifi_updates:
+            # Signal UniFi Controller to display the blue 'Update' button
+            reported_version = "1.0.0.0"
+
+    payload: dict[str, Any] = {
+        "mac": snapshot.mac,
+        "ip": snapshot.ip,
+        "netmask": snapshot.netmask,
+        "model": snapshot.unifi_model,
+        "model_display": snapshot.name,
+        "hostname": snapshot.name,
+        "version": reported_version,
+        "serial": snapshot.serial or snapshot.mac.replace(":", "").upper(),
+        "cfgversion": state.cfgversion,
+        "default": is_default,
+        "state": device_state,
+        "uptime": max(1, int(snapshot.uptime_seconds)),
+        "time": now,
+        "bootid": state.bootid,
+        "inform_url": state.inform_url or inform_url,
+        "inform_ip": snapshot.ip,
+        "isolated": False,
+        "locating": False,
+        "selfrun_beacon": True,
+        "sys_stats": {
+            "loadavg_1": f"{snapshot.sys_stats.loadavg_1:.2f}",
+            "loadavg_5": f"{snapshot.sys_stats.loadavg_5:.2f}",
+            "loadavg_15": f"{snapshot.sys_stats.loadavg_15:.2f}",
+            "mem_total": snapshot.sys_stats.mem_total_bytes,
+            "mem_used": snapshot.sys_stats.mem_used_bytes,
+        },
+        "system-stats": [
+            f"{snapshot.sys_stats.cpu_pct:.1f}",
+            f"{snapshot.sys_stats.mem_pct:.1f}",
+            str(max(1, int(snapshot.uptime_seconds))),
+        ],
+    }
+
+    if snapshot.sys_stats.temperature_c is not None:
+        payload["general_temperature"] = int(round(snapshot.sys_stats.temperature_c))
+        payload["has_temperature"] = True
+
+    if snapshot.interfaces:
+        payload["if_table"] = [
+            {
+                "name": iface.name,
+                "mac": iface.mac,
+                "ip": iface.ip,
+                "netmask": iface.netmask or "255.255.255.0",
+                "up": iface.up,
+                "speed": iface.speed_mbps,
+                "full_duplex": iface.full_duplex,
+                "num_port": 1,
+                "rx_bytes": iface.rx_bytes,
+                "tx_bytes": iface.tx_bytes,
+                "rx_bytes-r": int(round(iface.rx_bytes_r)),
+                "tx_bytes-r": int(round(iface.tx_bytes_r)),
+                "rx_packets": iface.rx_packets,
+                "tx_packets": iface.tx_packets,
+                "rx_packets-r": int(round(iface.rx_packets_r)),
+                "tx_packets-r": int(round(iface.tx_packets_r)),
+                "rx_errors": iface.rx_errors,
+                "tx_errors": iface.tx_errors,
+                "rx_dropped": iface.rx_dropped,
+                "tx_dropped": iface.tx_dropped,
+            }
+            for iface in snapshot.interfaces
+        ]
+    else:
+        payload["if_table"] = [
+            {
+                "name": "eth0",
+                "mac": snapshot.mac,
+                "ip": snapshot.ip,
+                "netmask": snapshot.netmask,
+                "up": True,
+                "speed": 1000,
+                "full_duplex": True,
+                "num_port": 1,
+            }
+        ]
+
+    if snapshot.role == DeviceRole.GATEWAY:
+        _attach_gateway_fields(payload, snapshot)
+    elif snapshot.role == DeviceRole.SWITCH:
+        _attach_switch_fields(payload, snapshot)
+    elif snapshot.role == DeviceRole.AP:
+        _attach_ap_fields(payload, snapshot)
+
+    return payload
+
+
+def _build_wan_block(
+    iface: Any,
+    health: Any,
+    uptime_seconds: int,
+    fallback_gw_ip: str = "",
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    latency_ms = int(round(health.latency_ms)) if health else 0
+    availability = max(0.0, 100.0 - health.loss_pct) if health else (100.0 if iface.up else 0.0)
+    gw_ip = (health.gateway_ip if health and health.gateway_ip else fallback_gw_ip) or ""
+    wan_block: dict[str, Any] = {
+        "name": iface.name,
+        "ifname": iface.name,
+        "mac": iface.mac,
+        "ip": iface.ip,
+        "netmask": iface.netmask or "255.255.255.0",
+        "gateway": gw_ip,
+        "up": iface.up,
+        "enable": True,
+        "speed": iface.speed_mbps,
+        "max_speed": iface.speed_mbps,
+        "full_duplex": iface.full_duplex,
+        "rx_bytes": iface.rx_bytes,
+        "tx_bytes": iface.tx_bytes,
+        "rx_bytes-r": int(round(iface.rx_bytes_r)),
+        "tx_bytes-r": int(round(iface.tx_bytes_r)),
+        "rx_packets": iface.rx_packets,
+        "tx_packets": iface.tx_packets,
+        "rx_packets-r": int(round(iface.rx_packets_r)),
+        "tx_packets-r": int(round(iface.tx_packets_r)),
+        "rx_errors": iface.rx_errors,
+        "tx_errors": iface.tx_errors,
+        "rx_dropped": iface.rx_dropped,
+        "tx_dropped": iface.tx_dropped,
+        "latency": latency_ms,
+        "uptime": max(1, int(uptime_seconds)),
+        "type": "wire",
+    }
+    uptime_stat = {
+        "availability": round(availability, 2),
+        "latency_average": latency_ms,
+        "monitors": [
+            {
+                "availability": round(availability, 2),
+                "latency_average": latency_ms,
+                "target": gw_ip or iface.ip,
+                "type": "icmp",
+            }
+        ],
+    }
+    return wan_block, uptime_stat
+
+
+def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None:
+    payload["type"] = "ugw"
+    payload["has_eth1"] = len(snapshot.interfaces) > 1
+
+    wan_iface = next((i for i in snapshot.interfaces if i.is_wan), None)
+    if wan_iface is None and snapshot.interfaces:
+        wan_iface = snapshot.interfaces[0]
+    wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
+
+    uptime_stats: dict[str, Any] = {}
+    if wan_iface is not None:
+        wan_block, wan_stat = _build_wan_block(
+            wan_iface, snapshot.gateway_health, snapshot.uptime_seconds, snapshot.gateway_ip
+        )
+        payload["wan1"] = wan_block
+        # UniFi v7/v8/v9 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
+        payload["uplink"] = dict(wan_block)
+        uptime_stats["WAN"] = wan_stat
+
+    if wan2_iface is not None:
+        wan2_block, wan2_stat = _build_wan_block(
+            wan2_iface, snapshot.gateway_health_wan2, snapshot.uptime_seconds
+        )
+        payload["wan2"] = wan2_block
+        uptime_stats["WAN2"] = wan2_stat
+
+    if uptime_stats:
+        payload["uptime_stats"] = uptime_stats
+
+    # Build network_table from non-WAN interfaces
+    networks: list[dict[str, Any]] = []
+    for idx, iface in enumerate(snapshot.interfaces):
+        if iface.is_wan or iface.is_wan2:
+            continue
+        networks.append(
+            {
+                "name": iface.name,
+                "purpose": "corporate",
+                "ip": iface.ip,
+                "netmask": iface.netmask or "255.255.255.0",
+                "mac": iface.mac,
+                "enabled": iface.up,
+                "num_sta": sum(1 for a in snapshot.arp_table if a.interface == iface.name),
+                "rx_bytes": iface.rx_bytes,
+                "tx_bytes": iface.tx_bytes,
+                "rx_bytes-r": int(round(iface.rx_bytes_r)),
+                "tx_bytes-r": int(round(iface.tx_bytes_r)),
+                "rx_packets": iface.rx_packets,
+                "tx_packets": iface.tx_packets,
+                "networkgroup": f"LAN{idx + 1}" if idx > 0 else "LAN",
+            }
+        )
+    if networks:
+        payload["network_table"] = networks
+
+    if snapshot.arp_table:
+        payload["arp_table"] = [
+            {
+                "mac": entry.mac,
+                "ip": entry.ip,
+                "ifname": entry.interface,
+                "hostname": entry.hostname,
+            }
+            for entry in snapshot.arp_table
+        ]
+
+
+def _serialize_port_entry(port: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "port_idx": port.port_idx,
+        "name": port.name,
+        "media": port.media,
+        "enable": port.enable,
+        "up": port.up,
+        "speed": port.speed_mbps,
+        "full_duplex": port.full_duplex,
+        "is_uplink": port.is_uplink,
+        "rx_bytes": port.rx_bytes,
+        "tx_bytes": port.tx_bytes,
+        "rx_packets": port.rx_packets,
+        "tx_packets": port.tx_packets,
+        "rx_errors": port.rx_errors,
+        "tx_errors": port.tx_errors,
+        "port_poe": port.poe_capable,
+        "poe_enable": port.poe_enable,
+        "poe_good": port.poe_enable and port.poe_power_w > 0,
+        "poe_power": f"{port.poe_power_w:.2f}",
+        "poe_voltage": f"{port.poe_voltage_v:.2f}",
+        "poe_current": f"{port.poe_current_ma:.2f}",
+        "mac_table": port.mac_table,
+    }
+    if port.pvid is not None:
+        entry["native_vlan"] = port.pvid
+    if port.tagged_vlans:
+        entry["tagged_vlans"] = port.tagged_vlans
+    if port.port_profile:
+        entry["portconf_name"] = port.port_profile
+    if port.sfp and port.sfp.present:
+        sfp = port.sfp
+        entry["sfp_found"] = True
+        if sfp.vendor:
+            entry["sfp_vendor"] = sfp.vendor
+        if sfp.part_number:
+            entry["sfp_part"] = sfp.part_number
+        if sfp.serial:
+            entry["sfp_serial"] = sfp.serial
+        if sfp.compliance:
+            entry["sfp_compliance"] = sfp.compliance
+        if sfp.temperature_c is not None:
+            entry["sfp_temperature"] = f"{sfp.temperature_c:.2f}"
+        if sfp.voltage_v is not None:
+            entry["sfp_voltage"] = f"{sfp.voltage_v:.2f}"
+        if sfp.rx_power_dbm is not None:
+            entry["sfp_rxpower"] = f"{sfp.rx_power_dbm:.2f}"
+        if sfp.tx_power_dbm is not None:
+            entry["sfp_txpower"] = f"{sfp.tx_power_dbm:.2f}"
+        if sfp.tx_bias_ma is not None:
+            entry["sfp_current"] = f"{sfp.tx_bias_ma:.2f}"
+        entry["sfp_rxfault"] = sfp.rx_fault
+        entry["sfp_txfault"] = sfp.tx_fault
+    return entry
+
+
+def _attach_switch_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None:
+    payload["type"] = "usw"
+    payload["has_eth1"] = False
+    payload["port_table"] = [_serialize_port_entry(port) for port in snapshot.ports]
+
+
+def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None:
+    payload["type"] = "uap"
+    payload["has_eth1"] = False
+
+    radios_seen: dict[str, dict[str, Any]] = {}
+    vap_table: list[dict[str, Any]] = []
+
+    for idx, vap in enumerate(snapshot.vaps):
+        radio_name = "wifi0" if vap.radio == "ng" else ("wifi2" if vap.radio == "6e" else "wifi1")
+        if vap.radio not in radios_seen:
+            radios_seen[vap.radio] = {
+                "radio": vap.radio,
+                "name": radio_name,
+                "channel": vap.channel,
+                "tx_power": vap.tx_power_dbm,
+                "max_txpower": 24,
+                "min_txpower": 6,
+                "nss": 2,
+                "builtin_antenna": True,
+                "builtin_ant_gain": 4,
+            }
+
+        sta_table = [
+            {
+                "mac": sta.mac,
+                "ip": sta.ip,
+                "hostname": sta.hostname,
+                "signal": sta.signal_dbm,
+                "noise": sta.noise_dbm,
+                "rssi": sta.rssi,
+                "rx_bytes": sta.rx_bytes,
+                "tx_bytes": sta.tx_bytes,
+                "rx_packets": sta.rx_packets,
+                "tx_packets": sta.tx_packets,
+                "rx_rate": sta.rx_rate_kbps,
+                "tx_rate": sta.tx_rate_kbps,
+                "uptime": sta.uptime,
+                "idletime": sta.idletime,
+                "authorized": sta.authorized,
+                **({"vlan": sta.vlan} if sta.vlan is not None else {}),
+            }
+            for sta in vap.stations
+        ]
+
+        vap_table.append(
+            {
+                "name": f"ath{idx}",
+                "essid": vap.essid,
+                "bssid": vap.bssid,
+                "radio": vap.radio,
+                "radio_name": radio_name,
+                "channel": vap.channel,
+                "tx_power": vap.tx_power_dbm,
+                "is_guest": vap.is_guest,
+                "up": vap.up,
+                "state": "RUN" if vap.up else "INIT",
+                "num_sta": len(sta_table),
+                "rx_bytes": vap.rx_bytes,
+                "tx_bytes": vap.tx_bytes,
+                "rx_packets": vap.rx_packets,
+                "tx_packets": vap.tx_packets,
+                "sta_table": sta_table,
+            }
+        )
+
+    payload["radio_table"] = list(radios_seen.values())
+    payload["vap_table"] = vap_table

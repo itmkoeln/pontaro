@@ -1,0 +1,141 @@
+# Changelog — Pontaro
+
+Versionsschema: **`Version.Milestone.Fix (Build N)`**
+- **Version**: Major-Release / Architektur-Generation
+- **Milestone**: Funktions-Meilenstein
+- **Fix**: Fehlerbehebung / Patch innerhalb eines Meilensteins
+- **Build**: Fortlaufende, streng monoton steigende Build-Nummer über alle Releases, Meilensteine und Fixes
+
+---
+
+## 1.19.0 (Build 25) — 2026-12-29 · *Milestone*
+**MikroTik CRS305-1G-4S+ (`CRS305-1G-4S+IN`) Hardware-Profil ergänzt**
+- Automatische RouterBOARD-Erkennung in `mikrotik.py` für **CRS305-1G-4S+ / CRS305-1G-4S+IN** (1× GbE + 4× 10G SFP+ = 5 Ports → UniFi **`USW-Aggregation`**).
+- **CRS305-1G-4S+** (`ether1` + `sfp-sfpplus1`–`4`) im visuellen **Switch Port-Designer** ergänzt.
+
+## 1.18.0 (Build 24) — 2026-12-29 · *Milestone*
+**MikroTik CRS312-4C+8XG-RM Hardware-Profil & Combo-SFP+-Support ergänzt**
+- Automatische RouterBOARD-Erkennung in `mikrotik.py` für **CRS312-4C+8XG-RM** (8× 10G RJ45 + 4× 10G Combo + 1× 1G Mgmt = 13 Ports → UniFi **`US16XG`**).
+- SFP+-EEPROM-Hersteller- & DDM-Auslesung in `mikrotik.py` auch für `combo1`–`combo4`-Ports aktiviert; Switch im visuellen **Port-Designer** auswählbar.
+
+## 1.17.0 (Build 23) — 2026-12-29 · *Milestone*
+**MikroTik CRS317-1G-16S+RM Hardware-Profil & Port-Designer ergänzt**
+- Automatische RouterBOARD-Erkennung in `mikrotik.py` für **CRS317-1G-16S+RM** (1× GbE + 16× 10G SFP+ = 17 Ports → UniFi **`USW-Pro-Aggregation`**).
+- **CRS317-1G-16S+RM** (`ether1` + `sfp-sfpplus1`–`16`) im visuellen **Switch Port-Designer** ergänzt.
+
+## 1.16.0 (Build 22) — 2026-12-29 · *Milestone*
+**MikroTik CRS326-24G-2S+RM Hardware-Profil & Port-Designer ergänzt**
+- Automatische RouterBOARD-Erkennung in `mikrotik.py` für **CRS326-24G-2S+RM** (24× GbE Non-PoE + 2× 10G SFP+ → exaktes 26-Port-UniFi-Modell **`USW-Pro-24`**).
+- **CRS326-24G-2S+RM** (`ether1`–`ether24` + `sfp-sfpplus1`/`sfp-sfpplus2`) im visuellen **Switch Port-Designer** ergänzt.
+
+## 1.15.0 (Build 21) — 2026-12-29 · *Milestone*
+**TP-Link EAP773 (BE9300 Wi-Fi 7 · 10G · PoE++) Profil ergänzt**
+- **EAP773** (10G Uplink, Tri-Band Wi-Fi 7, 24.3 W PoE++ 802.3bt → UniFi `U7-Pro-Max`) in `omada_profiles.py` und als 1-Klick-Preset im **TP-Link Port-Designer** ergänzt.
+- Automatische Hinweise bei Betrieb eines 10G-/PoE++-APs an einem 1G-/PoE+-Switch-Port.
+
+## 1.14.0 (Build 20) — 2026-12-29 · *Milestone*
+**UniFi-Update-Trigger (Opt-In) für FRITZ!Box, OPNsense, Omada & MikroTik**
+- **AVM FRITZ!Box**: TR-064 `UserInterface:1` (`CheckUpdate`, `GetInfo` → `NewUpgradeAvailable`, `X_AVM-DE_DoUpdate`).
+- **OPNsense, Omada & MikroTik**: Native Update-Prüfung & -Auslösung (`/api/core/firmware/update`, `/start-online-upgrade`, `/rest/system/package/update/install`).
+- Sicherer Opt-In-Schalter `allow_unifi_updates` im UniFi-Tab: Fängt UniFi-`upgrade`-Befehle ab, ignoriert die Ubiquiti-`.bin`-URL und löst stattdessen das signierte Hersteller-Update aus (inkl. `POST /api/devices/{mac}/check-update` & `start-update` + Audit-Log).
+
+## 1.13.0 (Build 19) — 2026-12-29 · *Milestone*
+**AVM FRITZ!Box TR-064 Adapter (5690 Pro, 6850 5G v1, 6850 LTE v1)**
+- Nativer asynchroner **TR-064 SOAP-Adapter** (`fritzbox.py`) mit HTTP Digest Auth über `httpx` (keine Zusatz-Dependencies).
+- Exakte Hardware-Profile für **FRITZ!Box 5690 Pro** (2.5G + Tri-Band Wi-Fi 7 → `UXGPRO` / `U7-Pro`), **6850 5G v1** und **6850 LTE v1** (`UGW3` / `U6-Lite`).
+- Liest DeviceInfo, WAN-Byte-Zähler + Delta-Raten, externe IP, WLAN-SSIDs/Clients (2.4/5/6 GHz), aktive Hosts und unterstützt TR-064 Reboot.
+- Eigener **AVM FRITZ!Box**-Tab in der Pontaro WebUI inkl. Live-TR-064-Test (`POST /api/test/fritzbox`) und Portainer-Variablen (`FRITZBOX_1_*`).
+
+## 1.12.1 (Build 18) — 2026-12-29 · *Fix*
+**10 Gbit/s Link-Speed-Erkennung für OPNsense VMXNET3 (`vmx*`)**
+- `OpnsenseAdapter` meldet VMware `vmx*` (VMXNET3) sowie `ix*`/`ixl*`/`mlx*`-Interfaces auch bei `media: "autoselect"` sauber mit **10.000 Mbit/s (10 Gbit/s)** an das `UXGPRO`-Modell.
+
+## 1.12.0 (Build 17) — 2026-12-29 · *Milestone*
+**OPNsense Dual-WAN (WAN1 + WAN2) & Unassigned-Interface-Filter**
+- Neues `wan2_interface` (z. B. `opt1`) in `OpnsenseConfig`, WebUI und Portainer Stack; Standard-Gateway-Modell auf `UXGPRO` (nativ Dual-WAN-fähig) umgestellt.
+- Separates dpinger-Monitoring & Durchsatz-Graphen für **WAN1** (`wan1`, `uptime_stats.WAN`) und **WAN2** (`wan2`, `uptime_stats.WAN2`).
+- Nicht zugewiesene VM-Interfaces (z. B. `vmx3`–`vmx7` ohne IP/Zuweisung) werden sauber ausgefiltert.
+
+## 1.11.0 (Build 16) — 2026-12-29 · *Milestone*
+**TP-Link TL-SG3210 / SG3210 Hardware-Profil ergänzt**
+- **TL-SG3210** (8× GbE Non-PoE + 2× SFP Ports 9–10, 0 W PoE-Budget → 10-Port-Layout `US8P150` mit `port_poe: false`) im Profil-Katalog und **TP-Link Port-Designer** ergänzt.
+- PoE-Budget-Anzeige im Port-Designer sauber für Non-PoE-Switches angepasst.
+
+## 1.10.1 (Build 15) — 2026-12-29 · *Fix*
+**SG3428MP UniFi-Modell auf `USW-Pro-HD-24-POE` (28 Ports) korrigiert**
+- Standard-UniFi-Modell für den **SG3428MP** von `US24P500` (26 Ports) auf **`USW-Pro-HD-24-POE`** (24× RJ45 PoE + 4× SFP = 28 Ports) umgestellt, damit alle 4 SFP-Ports (25–28) in aktuellen UniFi Controllern auch grafisch 1:1 abgebildet werden.
+
+## 1.10.0 (Build 14) — 2026-12-29 · *Milestone*
+**TP-Link SG3428MP / TL-SG3428MP Hardware-Profil ergänzt**
+- **SG3428MP** (24× GbE PoE+ 802.3at, 384 W PoE-Budget + 4× SFP Ports 25–28 → UniFi `US24P500`) im Profil-Katalog und im visuellen **TP-Link Port-Designer** ergänzt.
+- Präfix-tolerantes Matching für Modellnamen mit und ohne `TL-` (`SG3428MP` / `TL-SG3428MP`).
+
+## 1.9.0 (Build 13) — 2026-12-29 · *Milestone*
+**TP-Link Switch Port-Designer (TL-SG2210P, TL-SG2008P, EAP660 HD, EAP620 HD, EAP610)**
+- Exakte Hardware-Profile (`omada_profiles.py`) mit automatischem UniFi-Modell-, Port- und PoE-Mapping für `TL-SG2210P`, `TL-SG2008P`, `EAP660 HD`, `EAP620 HD` und `EAP610`.
+- Visueller **TP-Link Port-Designer** in der Pontaro WebUI mit klickbarer Switch-Frontblende, 1-Klick-AP-Presets, PoE-Budget-Prüfung (`POST /api/omada/ports/validate`) und direktem Push an den Omada Controller (`POST /api/omada/ports/apply`).
+
+## 1.8.1 (Build 12) — 2026-12-29 · *Fix*
+**QSFP+ (40G) & QSFP28 (100G) Port-Media-Erkennung für MikroTik**
+- Korrekte Media-Zuordnung für High-Speed-Ports über 10 Gbit/s: `25G` → `SFP28`, `40G` → `QSFP+`, `100G` → `QSFP28`.
+
+## 1.8.0 (Build 11) — 2026-12-29 · *Milestone*
+**Switch Port-Mapping & SFP-Hersteller/DDM-Telemetrie für UniFi**
+- `SfpInfo`-Modell und Port-VLAN-Mapping (`native_vlan`/PVID, `tagged_vlans`, `portconf_name`) in der UniFi `port_table` ergänzt.
+- **MikroTik RouterOS**: Liest Bridge-Port-VLANs (`/rest/interface/bridge/port` & `vlan`) sowie echte SFP/SFP+/SFP28-EEPROM-Daten (`sfp_vendor`, `sfp_part`, `sfp_serial`, Temperatur, Spannung, Rx/Tx dBm) via `POST /rest/interface/ethernet/monitor`.
+- **TP-Link Omada**: Übernimmt Port-Profile, PVID und gemeldete SFP-Hersteller-/DDM-Felder in `port_table` sowie `sfp_modules` in `/status`.
+
+## 1.7.0 (Build 10) — 2026-12-29 · *Milestone*
+**Rebranding auf Pontaro *(Esperanto: Brückenverbund)***
+- Anwendungsname auf **Pontaro** in WebUI, REST-API, Docker-/Portainer-Stack, CLI (`pontaro`) und Dokumentation umgestellt.
+- Container-, Volume- und Netzwerk-Namen im Stack konsistent auf `pontaro` / `pontaro-db` vereinheitlicht.
+
+## 1.6.0 (Build 9) — 2026-12-29 · *Milestone*
+**OPNsense Gateway Traffic- & Latenz-Graphen für UniFi**
+- Echte Delta-Durchsatzraten (`rx_bytes-r`, `tx_bytes-r`, `rx_packets-r`, `tx_packets-r`) pro Interface in `OpnsenseAdapter` berechnet.
+- OPNsense dpinger Gateway-Status (`/api/routes/gateway/status`) für echte WAN-Latenz (ms) und Packet Loss (%) angebunden.
+- UniFi Gateway Inform-Payload um `uplink`-Objekt und `uptime_stats.WAN` für UniFi-Dashboard-Traffic- & Internet-Health-Graphen erweitert.
+
+## 1.5.0 (Build 8) — 2026-12-29 · *Milestone*
+**Versionskette (Version.Milestone.Fix / Build) & Retrospektives Changelog**
+- Durchgängige Versionskette `Version.Milestone.Fix (Build N)` mit fortlaufender Build-Nummer eingeführt (`unifi_bridge/version.py`).
+- Retrospektives `CHANGELOG.md` sowie Endpunkte `GET /api/version` und `GET /api/changelog` ergänzt.
+- Live-Versionsanzeige in der Sidebar und **Changelog**-Tab direkt in der WebUI integriert.
+
+## 1.4.0 (Build 7) — 2026-12-29 · *Milestone*
+**Live-Konfigurations-Import in den UniFi Controller**
+- UniFi Controller Management API Client (`controller_api.py`) mit Auto-Erkennung für UniFi OS & Classic Self-Hosted Controller (API-Key & Admin-Login).
+- Konfigurations-Extraktion & Live-Diff für OPNsense, TP-Link Omada und MikroTik RouterOS (VLANs/Netze, WLANs/SSIDs, statische DHCP-Clients, Gerätenamen).
+- Zweistufiger Import-Workflow (`POST /api/import/preview` → `POST /api/import/apply`) inkl. WebUI-Tab **Config-Import → UniFi** und PostgreSQL-Audit-Log.
+
+## 1.3.1 (Build 6) — 2026-12-29 · *Fix*
+**SQLAlchemy Asyncio Dependency Fix**
+- `SQLAlchemy[asyncio]` (inkl. `greenlet`) explizit als Abhängigkeit in `pyproject.toml` hinterlegt.
+
+## 1.3.0 (Build 5) — 2026-12-29 · *Milestone*
+**PostgreSQL-16-Datenbankkomponente & Audit-Log**
+- `postgres:16-alpine` mit Healthcheck und persistentem Volume (`unifi_bridge_pgdata`) an `portainer-stack.yml` & `docker-compose.yml` gekoppelt.
+- Asynchrone SQLAlchemy-2.0-Schicht (`asyncpg` / `aiosqlite`) mit 4 Tabellen: `bridge_config`, `device_states`, `device_snapshots`, `audit_events`.
+- DB-Status-Anzeige in der Sidebar und neuer WebUI-Tab **Datenbank & Events** (`GET /api/events`).
+
+## 1.2.0 (Build 4) — 2026-12-29 · *Milestone*
+**Moderne WebUI, Hot-Reload & Geräte-Toggles**
+- Offline-fähige Dark-Mode WebUI unter `GET /` (Port `8090`) mit Geräte-Dashboard und Hersteller-Konfigurations-Tabs.
+- Persistente Laufzeitkonfiguration (`/data/config.json`) inkl. Hot-Reload ohne Container-Neustart (`PUT /api/config`).
+- Live-Schalter pro Gerät (`disabled_macs` / `POST /api/devices/{mac}/toggle`) sowie echte Verbindungstests (`POST /api/test/{vendor}`).
+
+## 1.1.0 (Build 3) — 2026-12-29 · *Milestone*
+**Portainer Stack & Zero-File Environment-Konfiguration**
+- `portainer-stack.yml` für direktes Deployment im Portainer Web-Editor erstellt.
+- Vollständige Environment-Variable-Konfiguration (`load_config_from_env`) ohne zwingende `config.yaml` auf dem Host.
+
+## 1.0.1 (Build 2) — 2026-12-29 · *Fix*
+**OPNsense Interface-Status & Pytest-Asyncio Fix**
+- Chained-Comparison-`SyntaxWarning` bei der Interface-Status-Auswertung in `OpnsenseAdapter` behoben.
+- `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml` konfiguriert.
+
+## 1.0.0 (Build 1) — 2026-12-29 · *Release*
+**Initialer UniFi-Inform-Proxy & Multi-Vendor-Adapter**
+- Echtes binäres `TNBU` UniFi-Inform-Protokoll (AES-128-GCM, AES-128-CBC, Zlib, Adoption-Handshake & persistenter `authkey`-State).
+- Echte Adapter für OPNsense (REST API), TP-Link Omada SDN (OpenAPI v1 OAuth2 + Web-API v2) und MikroTik RouterOS v7+ (`/rest/...`).
+- Asynchroner Bridge-Daemon, Status/Health-API (Port `8090`) und Docker-Basis-Setup (`Dockerfile`, `docker-compose.yml`).

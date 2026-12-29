@@ -1,0 +1,1990 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pontaro — Multi-Vendor UniFi Control Center</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --bg-elev: #0f172a;
+      --bg-card: #131e35;
+      --bg-input: #0b1222;
+      --border: #22314f;
+      --border-focus: #3b82f6;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --opnsense: #f97316;
+      --omada: #06b6d4;
+      --mikrotik: #a855f7;
+      --radius: 12px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #111d38 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 260px;
+      background: rgba(15, 23, 42, 0.92);
+      border-right: 1px solid var(--border);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 10px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45);
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+    }
+    .nav-btn:hover { background: rgba(59, 130, 246, 0.08); color: var(--text); }
+    .nav-btn.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: rgba(59, 130, 246, 0.35);
+      color: #fff;
+    }
+    .nav-left { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+    .dot.unifi { background: var(--primary); }
+    .dot.opnsense { background: var(--opnsense); }
+    .dot.omada { background: var(--omada); }
+    .dot.mikrotik { background: var(--mikrotik); }
+    .dot.ok { background: var(--success); }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .inform-pill {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #93c5fd;
+      word-break: break-all;
+    }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      padding: 28px 34px;
+      max-width: 1360px;
+      width: 100%;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .topbar h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .topbar p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
+    .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: #3b5380; background: #1a2845; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.22); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+
+    /* KPI Grid */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .kpi-value { font-size: 30px; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Cards & Forms */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .card-header h3 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .field input, .field select, .field textarea {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--border-focus);
+    }
+    .field-check {
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+      padding-top: 22px;
+    }
+    .field-check input { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #27344e;
+      border: 1px solid #384a6b;
+      transition: 0.2s;
+      border-radius: 999px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 2px;
+      bottom: 2px;
+      background: #fff;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background: var(--success); border-color: var(--success); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
+    /* Table */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .filter-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .search-input {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--text);
+      font-size: 13px;
+      min-width: 240px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 11px 12px;
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 13px 12px;
+      border-bottom: 1px solid rgba(34, 49, 79, 0.55);
+      vertical-align: middle;
+    }
+    tr:hover td { background: rgba(59, 130, 246, 0.04); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .badge-opnsense { background: rgba(249, 115, 22, 0.16); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.35); }
+    .badge-omada { background: rgba(6, 182, 212, 0.16); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35); }
+    .badge-mikrotik { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); }
+    .badge-fritzbox { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .dot.fritzbox { background: #ef4444; }
+    .badge-ok { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-err { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-muted { background: rgba(148, 163, 184, 0.12); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--text-muted); }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      border: 1px solid;
+    }
+    .alert-err { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
+    .alert-ok { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: #a7f3d0; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .mt-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .mt-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* TP-Link Switch Faceplate Designer */
+    .switch-chassis {
+      background: linear-gradient(180deg, #1a2438 0%, #0d1526 100%);
+      border: 2px solid #2b3f66;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .port-tile {
+      width: 96px;
+      min-height: 86px;
+      border-radius: 10px;
+      border: 1px solid #2f4368;
+      background: #0b1222;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.15s ease;
+    }
+    .port-tile:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .port-tile.selected { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35); }
+    .port-tile.sfp { background: #141b30; border-style: dashed; }
+    .port-tile.poe-on { border-color: var(--warning); }
+    .port-tile.disabled { opacity: 0.45; }
+    .poe-bar-wrap { height: 10px; background: #0b1222; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin-top: 8px; }
+    .poe-bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); transition: width 0.25s ease; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+      z-index: 999;
+      max-width: 420px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok { border-color: var(--success); }
+    .toast.err { border-color: var(--danger); }
+
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; }
+      .brand { width: 100%; }
+      .sidebar-footer { display: none; }
+      .main { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">PO</div>
+      <div>
+        <h1>Pontaro</h1>
+        <span>Multi-Vendor UniFi Bridge</span>
+      </div>
+    </div>
+
+    <button class="nav-btn active" data-tab="devices">
+      <span class="nav-left"><span class="dot ok"></span>Geräte &amp; Sync</span>
+      <span class="mono" id="nav-dev-count">0</span>
+    </button>
+    <button class="nav-btn" data-tab="unifi">
+      <span class="nav-left"><span class="dot unifi"></span>UniFi Controller</span>
+    </button>
+    <button class="nav-btn" data-tab="opnsense">
+      <span class="nav-left"><span class="dot opnsense"></span>OPNsense</span>
+      <span class="mono" id="nav-opn-state">OFF</span>
+    </button>
+    <button class="nav-btn" data-tab="omada">
+      <span class="nav-left"><span class="dot omada"></span>TP-Link Omada</span>
+      <span class="mono" id="nav-omada-state">OFF</span>
+    </button>
+    <button class="nav-btn" data-tab="mikrotik">
+      <span class="nav-left"><span class="dot mikrotik"></span>MikroTik RouterOS</span>
+      <span class="mono" id="nav-mt-count">0</span>
+    </button>
+    <button class="nav-btn" data-tab="fritzbox">
+      <span class="nav-left"><span class="dot fritzbox"></span>AVM FRITZ!Box</span>
+      <span class="mono" id="nav-fb-count">0</span>
+    </button>
+    <button class="nav-btn" data-tab="importer">
+      <span class="nav-left"><span class="dot unifi"></span>Config-Import → UniFi</span>
+    </button>
+    <button class="nav-btn" data-tab="portdesigner">
+      <span class="nav-left"><span class="dot omada"></span>TP-Link Port-Designer</span>
+    </button>
+    <button class="nav-btn" data-tab="events">
+      <span class="nav-left"><span class="dot" id="nav-db-dot"></span>Datenbank &amp; Events</span>
+      <span class="mono" id="nav-db-backend">DB</span>
+    </button>
+    <button class="nav-btn" data-tab="changelog">
+      <span class="nav-left"><span class="dot"></span>Changelog</span>
+      <span class="mono" id="nav-version">v1.5.0</span>
+    </button>
+
+    <div class="sidebar-footer">
+      <div>UniFi Inform Ziel:</div>
+      <div class="inform-pill" id="sidebar-inform-url">—</div>
+      <div id="sidebar-db-status">Datenbank: —</div>
+      <div id="sidebar-version" class="mono">Version: —</div>
+      <div id="sidebar-refresh">Auto-Refresh: 5s</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- TAB 1: DEVICES & LIVE TOGGLES -->
+    <section id="tab-devices" class="tab-panel active">
+      <div class="topbar">
+        <div>
+          <h2>Geräte-Kommunikation mit UniFi</h2>
+          <p>Steuere pro Gerät live, welche OPNsense-, Omada- und MikroTik-Komponenten an den UniFi Controller melden.</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="btn-sync-now">Jetzt synchronisieren</button>
+        </div>
+      </div>
+
+      <div id="adapter-errors"></div>
+
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi-label">Erkannte Geräte</div>
+          <div class="kpi-value" id="kpi-total">0</div>
+          <div class="kpi-sub" id="kpi-adapters">0 Adapter aktiv</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Aktiv → UniFi</div>
+          <div class="kpi-value" style="color: var(--success)" id="kpi-comm">0</div>
+          <div class="kpi-sub">Senden Inform-Pakete</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Adoptiert in UniFi</div>
+          <div class="kpi-value" style="color: var(--primary)" id="kpi-adopted">0</div>
+          <div class="kpi-sub">Persistenter authkey</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Clients / ARP</div>
+          <div class="kpi-value" id="kpi-clients">0</div>
+          <div class="kpi-sub">WLAN + Gateway ARP</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="filter-group" id="vendor-filters">
+            <button class="pill active" data-vendor="all">Alle</button>
+            <button class="pill" data-vendor="opnsense">OPNsense</button>
+            <button class="pill" data-vendor="omada">Omada</button>
+            <button class="pill" data-vendor="mikrotik">MikroTik</button>
+            <button class="pill" data-vendor="fritzbox">FRITZ!Box</button>
+          </div>
+          <input class="search-input" id="device-search" type="search" placeholder="Suche nach Name, IP oder MAC..." />
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>UniFi Sync</th>
+                <th>Hersteller</th>
+                <th>Gerät</th>
+                <th>Rolle / Modell</th>
+                <th>Telemetrie</th>
+                <th>UniFi Status</th>
+                <th>Aktionen</th>
+              </tr>
+            </thead>
+            <tbody id="devices-tbody">
+              <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">Lade Geräte…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: UNIFI CONTROLLER -->
+    <section id="tab-unifi" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>UniFi Network Controller</h2>
+          <p>Ziel-Inform-Endpunkt und Verschlüsselungsparameter für das TNBU-Protokoll.</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="form-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label>UniFi Inform URL</label>
+            <input id="unifi-inform-url" type="text" placeholder="http://192.168.1.10:8080/inform" />
+          </div>
+          <div class="field">
+            <label>Verschlüsselung (Cipher)</label>
+            <select id="unifi-cipher">
+              <option value="gcm">AES-128-GCM (Empfohlen, UniFi v7/v8/v9)</option>
+              <option value="cbc">AES-128-CBC (Legacy)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Inform-Intervall (Sekunden)</label>
+            <input id="unifi-interval" type="number" min="5" max="300" value="15" />
+          </div>
+          <div class="field">
+            <label>Log-Level</label>
+            <select id="global-log-level">
+              <option value="INFO">INFO</option>
+              <option value="DEBUG">DEBUG</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
+          <div class="field field-check">
+            <input id="unifi-compress" type="checkbox" checked />
+            <label for="unifi-compress">Zlib-Kompression aktivieren</label>
+          </div>
+          <div class="field field-check">
+            <input id="unifi-verify-ssl" type="checkbox" />
+            <label for="unifi-verify-ssl">TLS-Zertifikat prüfen</label>
+          </div>
+          <div class="field field-check">
+            <input id="unifi-allow-updates" type="checkbox" />
+            <label for="unifi-allow-updates">UniFi „Update“-Button für echte Hersteller-Updates (FRITZ!Box / OPNsense / Omada / MikroTik) freigeben</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>UniFi Management API (für Config-Import in UniFi)</h3>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Controller Management URL</label><input id="unifi-controller-url" type="text" placeholder="https://192.168.1.10:8443 oder https://192.168.1.10" /></div>
+          <div class="field"><label>Site-Name</label><input id="unifi-site" type="text" value="default" placeholder="default" /></div>
+          <div class="field">
+            <label>Controller-Typ</label>
+            <select id="unifi-is-os">
+              <option value="auto">Automatisch erkennen (UniFi OS / Classic)</option>
+              <option value="true">UniFi OS (UDM / UCG / Cloud Key)</option>
+              <option value="false">Classic Self-Hosted Controller (Port 8443)</option>
+            </select>
+          </div>
+          <div class="field"><label>API Key (X-API-KEY, optional)</label><input id="unifi-api-key" type="password" placeholder="Optional statt Benutzer/Passwort" /></div>
+          <div class="field"><label>Benutzername (Admin)</label><input id="unifi-username" type="text" autocomplete="off" /></div>
+          <div class="field"><label>Passwort</label><input id="unifi-password" type="password" autocomplete="off" /></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: OPNSENSE -->
+    <section id="tab-opnsense" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>OPNsense Gateway / Firewall</h2>
+          <p>Bindet deine OPNsense über die REST-API als UniFi Gateway an.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-test-opnsense" onclick="testVendor('opnsense')">Verbindung testen</button>
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div id="test-result-opnsense"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>OPNsense Adapter</h3>
+          <label class="switch" title="OPNsense Adapter aktivieren">
+            <input id="opn-enabled" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Anzeigename</label><input id="opn-name" type="text" placeholder="OPNsense-GW" /></div>
+          <div class="field"><label>OPNsense URL</label><input id="opn-url" type="text" placeholder="https://192.168.1.1" /></div>
+          <div class="field"><label>API Key</label><input id="opn-key" type="text" autocomplete="off" /></div>
+          <div class="field"><label>API Secret</label><input id="opn-secret" type="password" autocomplete="off" /></div>
+          <div class="field"><label>WAN1 Interface</label><input id="opn-wan" type="text" placeholder="wan" /></div>
+          <div class="field"><label>WAN2 Interface (Dual-WAN, z. B. opt1)</label><input id="opn-wan2" type="text" placeholder="opt1 (optional)" /></div>
+          <div class="field">
+            <label>UniFi Gateway Modell</label>
+            <select id="opn-model">
+              <option value="UGW3">UGW3 (USG 3P)</option>
+              <option value="UGW4">UGW4 (USG Pro 4)</option>
+              <option value="UXGPRO">UXGPRO (UXG Pro)</option>
+            </select>
+          </div>
+          <div class="field"><label>Firewall Block-Alias</label><input id="opn-alias" type="text" placeholder="unifi_bridge_blocked" /></div>
+          <div class="field"><label>MAC Override (optional)</label><input id="opn-mac" type="text" placeholder="Automatisch aus WAN/LAN" /></div>
+          <div class="field"><label>Poll-Intervall (s)</label><input id="opn-poll" type="number" min="5" max="300" value="15" /></div>
+          <div class="field field-check">
+            <input id="opn-ssl" type="checkbox" />
+            <label for="opn-ssl">TLS-Zertifikat prüfen</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: OMADA -->
+    <section id="tab-omada" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>TP-Link Omada SDN Controller</h2>
+          <p>Fragt deine bestehenden Omada APs, Switches und Gateways ab – ohne Zurücksetzen der Geräte.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-test-omada" onclick="testVendor('omada')">Verbindung testen</button>
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div id="test-result-omada"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Omada SDN Adapter</h3>
+          <label class="switch" title="Omada Adapter aktivieren">
+            <input id="omada-enabled" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Anzeigename</label><input id="omada-name" type="text" placeholder="Omada-SDN" /></div>
+          <div class="field"><label>Omada Controller URL</label><input id="omada-url" type="text" placeholder="https://192.168.1.20:8043" /></div>
+          <div class="field"><label>Omada Controller ID (omadacId)</label><input id="omada-id" type="text" /></div>
+          <div class="field"><label>Site ID</label><input id="omada-site" type="text" /></div>
+          <div class="field">
+            <label>Auth-Modus</label>
+            <select id="omada-auth-mode" onchange="toggleOmadaAuthFields()">
+              <option value="openapi">OpenAPI v1 (OAuth2 Client Credentials)</option>
+              <option value="webapi">Web API v2 (Username / Passwort)</option>
+            </select>
+          </div>
+          <div class="field"><label>Poll-Intervall (s)</label><input id="omada-poll" type="number" min="5" max="300" value="15" /></div>
+
+          <div class="field omada-openapi-field"><label>OpenAPI Client ID</label><input id="omada-client-id" type="text" /></div>
+          <div class="field omada-openapi-field"><label>OpenAPI Client Secret</label><input id="omada-client-secret" type="password" /></div>
+
+          <div class="field omada-webapi-field" style="display:none;"><label>Web API Benutzername</label><input id="omada-user" type="text" /></div>
+          <div class="field omada-webapi-field" style="display:none;"><label>Web API Passwort</label><input id="omada-pass" type="password" /></div>
+
+          <div class="field"><label>UniFi AP Modell</label><input id="omada-ap-model" type="text" value="U6-Pro" /></div>
+          <div class="field"><label>UniFi Switch Modell</label><input id="omada-sw-model" type="text" value="US24P250" /></div>
+          <div class="field"><label>UniFi Gateway Modell</label><input id="omada-gw-model" type="text" value="UGW3" /></div>
+          <div class="field"><label>Nur diese MACs (optional, Komma-getrennt)</label><input id="omada-include" type="text" placeholder="leer = alle" /></div>
+          <div class="field"><label>MACs ausschließen (optional, Komma-getrennt)</label><input id="omada-exclude" type="text" placeholder="aa:bb:cc:dd:ee:ff" /></div>
+          <div class="field field-check">
+            <input id="omada-ssl" type="checkbox" />
+            <label for="omada-ssl">TLS-Zertifikat prüfen</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MIKROTIK -->
+    <section id="tab-mikrotik" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>MikroTik RouterOS v7+ Geräte</h2>
+          <p>Füge beliebig viele MikroTik Switches, APs oder Router per nativer REST-API (/rest/...) hinzu.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="addMikrotikRow()">+ MikroTik hinzufügen</button>
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div id="mikrotik-list"></div>
+    </section>
+
+    <!-- TAB 5B: AVM FRITZ!BOX -->
+    <section id="tab-fritzbox" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>AVM FRITZ!Box (TR-064)</h2>
+          <p>Bindet deine FRITZ!Box-Modelle (<strong>5690 Pro</strong>, <strong>6850 5G v1</strong>, <strong>6850 LTE v1</strong>) direkt per TR-064 (Port 49443 / 49000) an.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="addFritzboxRow()">+ FRITZ!Box hinzufügen</button>
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div id="fritzbox-list"></div>
+    </section>
+
+    <!-- TAB 6: CONFIG IMPORT -> UNIFI -->
+    <section id="tab-importer" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Konfiguration in UniFi importieren</h2>
+          <p>Liest VLANs/Netzwerke, WLANs/SSIDs, statische DHCP-Clients und Gerätenamen live vom Quellgerät aus und importiert ausgewählte Einträge in deinen UniFi Controller.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="field" style="min-width:280px;">
+            <label>Quellgerät / System auswählen</label>
+            <select id="import-source-select"></select>
+          </div>
+          <div class="actions" style="padding-top:18px;">
+            <button class="btn btn-primary" id="btn-import-preview" onclick="runImportPreview()">Konfiguration auslesen (Vorschau)</button>
+            <button class="btn" id="btn-import-apply" onclick="runImportApply()" disabled>Ausgewählte in UniFi importieren</button>
+          </div>
+        </div>
+        <div id="import-banner"></div>
+      </div>
+
+      <div id="import-preview-area" style="display:none;">
+        <div class="card">
+          <div class="card-header"><h3>VLANs &amp; Netzwerke</h3><span class="mono" id="imp-net-count">0</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Import</th><th>Name</th><th>VLAN ID</th><th>Subnetz</th><th>Typ</th><th>UniFi Status</th></tr></thead>
+              <tbody id="imp-net-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>WLANs / SSIDs</h3><span class="mono" id="imp-wlan-count">0</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Import</th><th>SSID</th><th>Sicherheit</th><th>Passphrase (für WPA)</th><th>VLAN</th><th>UniFi Status</th></tr></thead>
+              <tbody id="imp-wlan-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Statische DHCP-Clients / Fixed IPs</h3><span class="mono" id="imp-cli-count">0</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Import</th><th>Hostname</th><th>MAC</th><th>Fixed IP</th><th>UniFi Status</th></tr></thead>
+              <tbody id="imp-cli-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Gerätenamen (Adoptierte Geräte)</h3><span class="mono" id="imp-dev-count">0</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Import</th><th>Gerätename</th><th>MAC</th><th>UniFi Status</th></tr></thead>
+              <tbody id="imp-dev-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: TP-LINK SWITCH PORT DESIGNER -->
+    <section id="tab-portdesigner" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>TP-Link Switch Port-Designer</h2>
+          <p>Visuelle Port-Konfiguration für <strong>TL-SG2210P</strong> &amp; <strong>TL-SG2008P</strong> inkl. 1-Klick-Presets für <strong>EAP660 HD</strong>, <strong>EAP620 HD</strong>, <strong>EAP610</strong> und PoE-Budget-Prüfung.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="validateSwitchPlan()">PoE-Budget prüfen</button>
+          <button class="btn btn-primary" onclick="applySwitchPlan()">An Omada Switch senden</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="form-grid">
+          <div class="field">
+            <label>TP-Link Switch-Modell</label>
+            <select id="pd-model" onchange="selectDesignerModel()">
+              <option value="TL-SG2210P">TL-SG2210P (8× GbE PoE+ + 2× SFP · 61 W)</option>
+              <option value="TL-SG2008P">TL-SG2008P (4× GbE PoE+ + 4× GbE · 62 W)</option>
+              <option value="SG3428MP">SG3428MP (24× GbE PoE+ + 4× SFP · 384 W)</option>
+              <option value="TL-SG3210">TL-SG3210 (8× GbE + 2× SFP · Non-PoE)</option>
+              <option value="CRS326-24G-2S+RM">MikroTik CRS326-24G-2S+RM (24× GbE + 2× 10G SFP+ · Non-PoE)</option>
+              <option value="CRS317-1G-16S+RM">MikroTik CRS317-1G-16S+RM (1× GbE + 16× 10G SFP+ · Non-PoE)</option>
+              <option value="CRS312-4C+8XG-RM">MikroTik CRS312-4C+8XG-RM (8× 10G RJ45 + 4× 10G Combo + 1× 1G Mgmt)</option>
+              <option value="CRS305-1G-4S+">MikroTik CRS305-1G-4S+IN (1× GbE + 4× 10G SFP+ · Non-PoE)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Ziel-Switch MAC (für Live-Push an Omada)</label>
+            <input id="pd-switch-mac" type="text" placeholder="aa:bb:cc:dd:ee:ff" />
+          </div>
+          <div class="field">
+            <label>PoE-Budget Auslastung (<span id="pd-poe-text">0.0 W / 61.0 W</span>)</label>
+            <div class="poe-bar-wrap"><div class="poe-bar-fill" id="pd-poe-bar" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="pd-validation-box"></div>
+
+      <div class="switch-chassis" id="pd-chassis"></div>
+
+      <div class="card" id="pd-editor-card">
+        <div class="card-header">
+          <h3 id="pd-editor-title">Port auswählen</h3>
+          <span class="mono" id="pd-editor-spec">—</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Geräte-Preset (1-Klick)</label>
+            <select id="pd-preset" onchange="applyPortPreset()">
+              <option value="">Benutzerdefiniert</option>
+              <option value="EAP773">TP-Link EAP773 (Wi-Fi 7 · 10G · PoE++ 24.3 W)</option>
+              <option value="EAP660 HD">TP-Link EAP660 HD (AP Trunk · PoE+ 21.5 W)</option>
+              <option value="EAP620 HD">TP-Link EAP620 HD (AP Trunk · PoE+ 12.8 W)</option>
+              <option value="EAP610">TP-Link EAP610 (AP Trunk · PoE+ 11.0 W)</option>
+              <option value="UPLINK">Uplink Trunk (OPNsense / MikroTik · kein PoE)</option>
+              <option value="ACCESS">Client Access Port (kein PoE)</option>
+            </select>
+          </div>
+          <div class="field"><label>Port-Name</label><input id="pd-port-name" type="text" oninput="updateSelectedPort()" /></div>
+          <div class="field"><label>Native VLAN (PVID)</label><input id="pd-pvid" type="number" min="1" max="4094" value="1" oninput="updateSelectedPort()" /></div>
+          <div class="field"><label>Tagged VLANs (Komma-getrennt)</label><input id="pd-tagged" type="text" placeholder="10, 20, 30" oninput="updateSelectedPort()" /></div>
+          <div class="field field-check">
+            <input id="pd-poe" type="checkbox" onchange="updateSelectedPort()" />
+            <label for="pd-poe">PoE+ (802.3af/at) aktivieren</label>
+          </div>
+          <div class="field field-check">
+            <input id="pd-enable" type="checkbox" checked onchange="updateSelectedPort()" />
+            <label for="pd-enable">Port aktiv (Admin Up)</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 8: DATABASE & AUDIT EVENTS -->
+    <section id="tab-events" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Datenbank &amp; Audit-Log</h2>
+          <p>Persistente Ereignisse aus PostgreSQL (Adoptionen, Config-Änderungen, Geräte-Toggles, Fehler).</p>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="fetchEvents()">Aktualisieren</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Zeitpunkt</th>
+                <th>Level</th>
+                <th>Hersteller</th>
+                <th>Gerät (MAC)</th>
+                <th>Event</th>
+                <th>Nachricht</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody">
+              <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">Lade Events…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 8: CHANGELOG & VERSION CHAIN -->
+    <section id="tab-changelog" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Versionskette &amp; Changelog</h2>
+          <p>Fortlaufende und retrospektive Historie im Schema <strong>Version.Milestone.Fix (Build N)</strong>.</p>
+        </div>
+        <div class="actions">
+          <span class="badge badge-ok" id="changelog-current-badge">—</span>
+        </div>
+      </div>
+      <div id="changelog-list"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let currentConfig = null;
+    let currentStatus = null;
+    let activeVendorFilter = "all";
+
+    function showToast(message, type = "ok") {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.className = `toast show ${type}`;
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 3800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (c) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+
+    // Navigation
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Vendor filter pills
+    document.querySelectorAll("#vendor-filters .pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#vendor-filters .pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        activeVendorFilter = pill.dataset.vendor;
+        renderDevices();
+      });
+    });
+    document.getElementById("device-search").addEventListener("input", renderDevices);
+
+    function toggleOmadaAuthFields() {
+      const mode = document.getElementById("omada-auth-mode").value;
+      document.querySelectorAll(".omada-openapi-field").forEach((el) => {
+        el.style.display = mode === "openapi" ? "flex" : "none";
+      });
+      document.querySelectorAll(".omada-webapi-field").forEach((el) => {
+        el.style.display = mode === "webapi" ? "flex" : "none";
+      });
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch("/status");
+        if (!res.ok) return;
+        currentStatus = await res.json();
+        renderStatus();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function fetchConfig() {
+      const res = await fetch("/api/config");
+      currentConfig = await res.json();
+      populateConfigForms();
+    }
+
+    function renderStatus() {
+      if (!currentStatus) return;
+      document.getElementById("sidebar-inform-url").textContent = currentStatus.inform_url || "—";
+      const db = currentStatus.database || { enabled: false, connected: false, backend: "file" };
+      document.getElementById("nav-db-backend").textContent = db.backend.toUpperCase();
+      document.getElementById("nav-db-dot").className = "dot " + (db.connected ? "ok" : "");
+      document.getElementById("sidebar-db-status").textContent = db.enabled
+        ? `Datenbank: ${db.backend} (${db.connected ? "verbunden" : "offline"})`
+        : "Datenbank: Dateimodus (/data)";
+      document.getElementById("kpi-total").textContent = currentStatus.devices_total;
+      document.getElementById("kpi-adapters").textContent = `${currentStatus.adapters_configured} Adapter aktiv`;
+      document.getElementById("kpi-comm").textContent = currentStatus.devices_communicating;
+      document.getElementById("kpi-adopted").textContent = currentStatus.devices_adopted;
+      document.getElementById("nav-dev-count").textContent = currentStatus.devices_total;
+
+      const totalClients = (currentStatus.devices || []).reduce(
+        (acc, d) => acc + (d.wireless_clients || 0) + (d.arp_entries || 0),
+        0
+      );
+      document.getElementById("kpi-clients").textContent = totalClients;
+
+      const errBox = document.getElementById("adapter-errors");
+      const errs = Object.entries(currentStatus.adapter_errors || {});
+      if (errs.length > 0) {
+        errBox.innerHTML = errs.map(([name, msg]) =>
+          `<div class="alert alert-err"><strong>Adapter-Fehler (${escapeHtml(name)}):</strong> ${escapeHtml(msg)}</div>`
+        ).join("");
+      } else {
+        errBox.innerHTML = "";
+      }
+
+      renderDevices();
+    }
+
+    function renderDevices() {
+      const tbody = document.getElementById("devices-tbody");
+      const devices = (currentStatus && currentStatus.devices) || [];
+      const query = document.getElementById("device-search").value.trim().toLowerCase();
+
+      const filtered = devices.filter((d) => {
+        if (activeVendorFilter !== "all" && d.vendor !== activeVendorFilter) return false;
+        if (!query) return true;
+        return (
+          d.name.toLowerCase().includes(query) ||
+          d.ip.toLowerCase().includes(query) ||
+          d.mac.toLowerCase().includes(query) ||
+          d.unifi_model.toLowerCase().includes(query)
+        );
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:34px;">
+          Noch keine Geräte erkannt. Konfiguriere OPNsense, Omada oder MikroTik links im Menü und klicke auf „Jetzt synchronisieren“.
+        </td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((d) => {
+        let statusBadge = `<span class="badge badge-muted">Pausiert</span>`;
+        if (d.communicating) {
+          if (d.last_error) {
+            statusBadge = `<span class="badge badge-err" title="${escapeHtml(d.last_error)}">Fehler</span>`;
+          } else if (d.adopted) {
+            statusBadge = `<span class="badge badge-ok">Adoptiert</span>`;
+          } else if (d.last_inform_ok) {
+            statusBadge = `<span class="badge badge-warn">Pending Adoption</span>`;
+          } else {
+            statusBadge = `<span class="badge badge-muted">Warte auf Inform</span>`;
+          }
+        }
+
+        const statsParts = [];
+        if (d.ports > 0) statsParts.push(`${d.ports} Ports`);
+        if (d.wireless_clients > 0) statsParts.push(`${d.wireless_clients} WLAN-Clients`);
+        if (d.arp_entries > 0) statsParts.push(`${d.arp_entries} ARP`);
+        statsParts.push(`CPU ${d.cpu_pct}% · RAM ${d.mem_pct}%`);
+
+        return `<tr>
+          <td>
+            <label class="switch" title="Kommunikation mit UniFi Controller ein/aus">
+              <input type="checkbox" ${d.communicating ? "checked" : ""} onchange="toggleDevice('${escapeHtml(d.mac)}', this.checked)" />
+              <span class="slider"></span>
+            </label>
+          </td>
+          <td><span class="badge badge-${escapeHtml(d.vendor)}">${escapeHtml(d.vendor.toUpperCase())}</span></td>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(d.name)}</div>
+            <div class="mono">${escapeHtml(d.ip)} · ${escapeHtml(d.mac)}</div>
+          </td>
+          <td>
+            <div>${escapeHtml(d.role.toUpperCase())} · <strong>${escapeHtml(d.unifi_model)}</strong></div>
+            <div class="mono">${escapeHtml(d.firmware)}</div>
+          </td>
+          <td class="mono">${escapeHtml(statsParts.join(" · "))}</td>
+          <td>
+            ${statusBadge}
+            ${d.last_error ? `<div class="mono" style="color:#fca5a5;margin-top:4px;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(d.last_error)}</div>` : ""}
+          </td>
+          <td>
+            <button class="btn btn-sm" onclick="resetAdopt('${escapeHtml(d.mac)}')">Reset Adopt</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function toggleDevice(mac, enabled) {
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/toggle`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Toggle fehlgeschlagen");
+        showToast(enabled ? `${mac} kommuniziert jetzt mit UniFi` : `${mac} für UniFi pausiert`, "ok");
+        await fetchStatus();
+      } catch (e) {
+        showToast(e.message, "err");
+        await fetchStatus();
+      }
+    }
+
+    async function resetAdopt(mac) {
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/adopt-reset`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Reset fehlgeschlagen");
+        showToast(`Adoption für ${mac} zurückgesetzt`, "ok");
+        await fetchStatus();
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    document.getElementById("btn-sync-now").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-sync-now");
+      btn.disabled = true;
+      btn.textContent = "Synchronisiere…";
+      try {
+        const res = await fetch("/api/sync", { method: "POST" });
+        const data = await res.json();
+        currentStatus = data.status;
+        renderStatus();
+        showToast(`${data.synced_devices} Gerät(e) synchronisiert`, "ok");
+      } catch (e) {
+        showToast(`Sync fehlgeschlagen: ${e.message}`, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Jetzt synchronisieren";
+      }
+    });
+
+    // Populate Forms
+    function populateConfigForms() {
+      if (!currentConfig) return;
+      const u = currentConfig.unifi;
+      document.getElementById("unifi-inform-url").value = u.inform_url || "";
+      document.getElementById("unifi-cipher").value = u.cipher || "gcm";
+      document.getElementById("unifi-interval").value = u.inform_interval_seconds || 15;
+      document.getElementById("unifi-compress").checked = !!u.compress;
+      document.getElementById("unifi-verify-ssl").checked = !!u.verify_ssl;
+      document.getElementById("unifi-allow-updates").checked = !!u.allow_unifi_updates;
+      document.getElementById("unifi-controller-url").value = u.controller_url || "";
+      document.getElementById("unifi-site").value = u.site || "default";
+      document.getElementById("unifi-is-os").value = u.is_unifi_os || "auto";
+      document.getElementById("unifi-api-key").value = u.api_key || "";
+      document.getElementById("unifi-username").value = u.username || "";
+      document.getElementById("unifi-password").value = u.password || "";
+      document.getElementById("global-log-level").value = currentConfig.log_level || "INFO";
+      populateImportSources();
+
+      // OPNsense
+      const opn = currentConfig.opnsense || { enabled: false };
+      document.getElementById("opn-enabled").checked = !!opn.enabled;
+      document.getElementById("opn-name").value = opn.name || "OPNsense-GW";
+      document.getElementById("opn-url").value = opn.url || "";
+      document.getElementById("opn-key").value = opn.api_key || "";
+      document.getElementById("opn-secret").value = opn.api_secret || "";
+      document.getElementById("opn-wan").value = opn.wan_interface || "wan";
+      document.getElementById("opn-wan2").value = opn.wan2_interface || "";
+      document.getElementById("opn-model").value = opn.unifi_model || "UXGPRO";
+      document.getElementById("opn-alias").value = opn.block_alias || "unifi_bridge_blocked";
+      document.getElementById("opn-mac").value = opn.mac || "";
+      document.getElementById("opn-poll").value = opn.poll_interval_seconds || 15;
+      document.getElementById("opn-ssl").checked = !!opn.verify_ssl;
+      document.getElementById("nav-opn-state").textContent = opn.enabled ? "ON" : "OFF";
+
+      // Omada
+      const om = currentConfig.omada || { enabled: false };
+      document.getElementById("omada-enabled").checked = !!om.enabled;
+      document.getElementById("omada-name").value = om.name || "Omada-SDN";
+      document.getElementById("omada-url").value = om.url || "";
+      document.getElementById("omada-id").value = om.omadac_id || "";
+      document.getElementById("omada-site").value = om.site_id || "";
+      document.getElementById("omada-auth-mode").value = om.auth_mode || "openapi";
+      document.getElementById("omada-client-id").value = om.client_id || "";
+      document.getElementById("omada-client-secret").value = om.client_secret || "";
+      document.getElementById("omada-user").value = om.username || "";
+      document.getElementById("omada-pass").value = om.password || "";
+      document.getElementById("omada-ap-model").value = om.ap_model || "U6-Pro";
+      document.getElementById("omada-sw-model").value = om.switch_model || "US24P250";
+      document.getElementById("omada-gw-model").value = om.gateway_model || "UGW3";
+      document.getElementById("omada-include").value = (om.include_macs || []).join(", ");
+      document.getElementById("omada-exclude").value = (om.exclude_macs || []).join(", ");
+      document.getElementById("omada-poll").value = om.poll_interval_seconds || 15;
+      document.getElementById("omada-ssl").checked = !!om.verify_ssl;
+      document.getElementById("nav-omada-state").textContent = om.enabled ? "ON" : "OFF";
+      toggleOmadaAuthFields();
+
+      // MikroTik & FRITZ!Box
+      renderMikrotikList(currentConfig.mikrotik || []);
+      renderFritzboxList(currentConfig.fritzbox || []);
+    }
+
+    function renderMikrotikList(items) {
+      document.getElementById("nav-mt-count").textContent = items.length;
+      const container = document.getElementById("mikrotik-list");
+      if (items.length === 0) {
+        container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:34px;">
+          Keine MikroTik-Geräte konfiguriert. Klicke oben auf <strong>+ MikroTik hinzufügen</strong>.
+        </div>`;
+        return;
+      }
+      container.innerHTML = items.map((m, idx) => `
+        <div class="mt-card" data-mt-idx="${idx}">
+          <div class="mt-card-head">
+            <strong>#${idx + 1} · ${escapeHtml(m.name || "Neues MikroTik-Gerät")}</strong>
+            <div class="actions">
+              <button class="btn btn-sm" onclick="testMikrotik(${idx})">Verbindung testen</button>
+              <button class="btn btn-sm btn-danger" onclick="removeMikrotik(${idx})">Entfernen</button>
+            </div>
+          </div>
+          <div id="test-result-mt-${idx}"></div>
+          <div class="form-grid">
+            <div class="field"><label>Name</label><input class="mt-name" type="text" value="${escapeHtml(m.name || "")}" placeholder="MikroTik-Core-Switch" /></div>
+            <div class="field"><label>RouterOS URL</label><input class="mt-url" type="text" value="${escapeHtml(m.url || "")}" placeholder="https://192.168.1.2" /></div>
+            <div class="field"><label>Benutzername</label><input class="mt-user" type="text" value="${escapeHtml(m.username || "admin")}" /></div>
+            <div class="field"><label>Passwort</label><input class="mt-pass" type="password" value="${escapeHtml(m.password || "")}" /></div>
+            <div class="field">
+              <label>Rolle</label>
+              <select class="mt-role">
+                <option value="auto" ${m.role === "auto" ? "selected" : ""}>Automatisch erkennen</option>
+                <option value="switch" ${m.role === "switch" ? "selected" : ""}>Switch (USW)</option>
+                <option value="ap" ${m.role === "ap" ? "selected" : ""}>Access Point (UAP)</option>
+                <option value="gateway" ${m.role === "gateway" ? "selected" : ""}>Gateway / Router (UGW)</option>
+              </select>
+            </div>
+            <div class="field"><label>UniFi Modell (optional)</label><input class="mt-model" type="text" value="${escapeHtml(m.unifi_model || "")}" placeholder="Standard nach Rolle" /></div>
+            <div class="field"><label>MAC Override (optional)</label><input class="mt-mac" type="text" value="${escapeHtml(m.mac || "")}" placeholder="Automatisch" /></div>
+            <div class="field"><label>Firewall Block-List</label><input class="mt-blocklist" type="text" value="${escapeHtml(m.block_address_list || "unifi_bridge_blocked")}" /></div>
+            <div class="field"><label>Poll-Intervall (s)</label><input class="mt-poll" type="number" min="5" max="300" value="${m.poll_interval_seconds || 15}" /></div>
+            <div class="field field-check">
+              <input class="mt-ssl" type="checkbox" ${m.verify_ssl ? "checked" : ""} />
+              <label>TLS-Zertifikat prüfen</label>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function collectMikrotikFromDOM() {
+      return Array.from(document.querySelectorAll(".mt-card")).map((card) => {
+        const obj = {
+          name: card.querySelector(".mt-name").value.trim() || "MikroTik",
+          url: card.querySelector(".mt-url").value.trim(),
+          username: card.querySelector(".mt-user").value.trim() || "admin",
+          password: card.querySelector(".mt-pass").value,
+          role: card.querySelector(".mt-role").value,
+          block_address_list: card.querySelector(".mt-blocklist").value.trim() || "unifi_bridge_blocked",
+          poll_interval_seconds: parseInt(card.querySelector(".mt-poll").value, 10) || 15,
+          verify_ssl: card.querySelector(".mt-ssl").checked,
+        };
+        const model = card.querySelector(".mt-model").value.trim();
+        const mac = card.querySelector(".mt-mac").value.trim();
+        if (model) obj.unifi_model = model;
+        if (mac) obj.mac = mac;
+        return obj;
+      });
+    }
+
+    function addMikrotikRow() {
+      const list = collectMikrotikFromDOM();
+      list.push({
+        name: `MikroTik-${list.length + 1}`,
+        url: "https://192.168.1.",
+        username: "admin",
+        password: "",
+        role: "auto",
+        poll_interval_seconds: 15,
+        block_address_list: "unifi_bridge_blocked",
+        verify_ssl: false,
+      });
+      renderMikrotikList(list);
+    }
+
+    function removeMikrotik(idx) {
+      const list = collectMikrotikFromDOM();
+      list.splice(idx, 1);
+      renderMikrotikList(list);
+    }
+
+    function renderFritzboxList(items) {
+      document.getElementById("nav-fb-count").textContent = items.length;
+      const container = document.getElementById("fritzbox-list");
+      if (items.length === 0) {
+        container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:34px;">
+          Keine FRITZ!Box konfiguriert. Klicke oben auf <strong>+ FRITZ!Box hinzufügen</strong> (z. B. 5690 Pro, 6850 5G v1 oder 6850 LTE v1).
+        </div>`;
+        return;
+      }
+      container.innerHTML = items.map((f, idx) => `
+        <div class="mt-card fb-card" data-fb-idx="${idx}">
+          <div class="mt-card-head">
+            <strong>#${idx + 1} · ${escapeHtml(f.name || "FRITZ!Box")}</strong>
+            <div class="actions">
+              <button class="btn btn-sm" onclick="testFritzbox(${idx})">TR-064 testen</button>
+              <button class="btn btn-sm btn-danger" onclick="removeFritzbox(${idx})">Entfernen</button>
+            </div>
+          </div>
+          <div id="test-result-fb-${idx}"></div>
+          <div class="form-grid">
+            <div class="field"><label>Name</label><input class="fb-name" type="text" value="${escapeHtml(f.name || "")}" placeholder="FRITZ!Box 5690 Pro" /></div>
+            <div class="field"><label>TR-064 URL</label><input class="fb-url" type="text" value="${escapeHtml(f.url || "")}" placeholder="https://10.0.0.1:49443" /></div>
+            <div class="field"><label>FRITZ!Box Benutzer</label><input class="fb-user" type="text" value="${escapeHtml(f.username || "")}" placeholder="fritz1234" /></div>
+            <div class="field"><label>Passwort</label><input class="fb-pass" type="password" value="${escapeHtml(f.password || "")}" /></div>
+            <div class="field">
+              <label>Modell-Profil</label>
+              <select class="fb-model-hint">
+                <option value="auto" ${f.model_hint === "auto" ? "selected" : ""}>Automatisch erkennen</option>
+                <option value="5690 Pro" ${f.model_hint === "5690 Pro" ? "selected" : ""}>FRITZ!Box 5690 Pro (2.5G · Wi-Fi 7)</option>
+                <option value="6850 5G" ${f.model_hint === "6850 5G" ? "selected" : ""}>FRITZ!Box 6850 5G v1</option>
+                <option value="6850 LTE" ${f.model_hint === "6850 LTE" ? "selected" : ""}>FRITZ!Box 6850 LTE v1</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>UniFi-Rolle</label>
+              <select class="fb-role">
+                <option value="auto" ${f.role === "auto" ? "selected" : ""}>Automatisch</option>
+                <option value="gateway" ${f.role === "gateway" ? "selected" : ""}>Gateway (WAN-Traffic)</option>
+                <option value="ap" ${f.role === "ap" ? "selected" : ""}>Access Point (WLAN/Mesh)</option>
+              </select>
+            </div>
+            <div class="field"><label>MAC Override (optional)</label><input class="fb-mac" type="text" value="${escapeHtml(f.mac || "")}" placeholder="Automatisch" /></div>
+            <div class="field"><label>Poll-Intervall (s)</label><input class="fb-poll" type="number" min="5" max="300" value="${f.poll_interval_seconds || 20}" /></div>
+            <div class="field field-check">
+              <input class="fb-ssl" type="checkbox" ${f.verify_ssl ? "checked" : ""} />
+              <label>TLS-Zertifikat prüfen</label>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function collectFritzboxFromDOM() {
+      return Array.from(document.querySelectorAll(".fb-card")).map((card) => {
+        const obj = {
+          name: card.querySelector(".fb-name").value.trim() || "FRITZ!Box",
+          url: card.querySelector(".fb-url").value.trim(),
+          username: card.querySelector(".fb-user").value.trim(),
+          password: card.querySelector(".fb-pass").value,
+          model_hint: card.querySelector(".fb-model-hint").value,
+          role: card.querySelector(".fb-role").value,
+          poll_interval_seconds: parseInt(card.querySelector(".fb-poll").value, 10) || 20,
+          verify_ssl: card.querySelector(".fb-ssl").checked,
+        };
+        const mac = card.querySelector(".fb-mac").value.trim();
+        if (mac) obj.mac = mac;
+        return obj;
+      });
+    }
+
+    function addFritzboxRow() {
+      const list = collectFritzboxFromDOM();
+      list.push({
+        name: `FRITZ!Box-${list.length + 1}`,
+        url: "https://10.0.0.1:49443",
+        username: "",
+        password: "",
+        model_hint: "5690 Pro",
+        role: "gateway",
+        poll_interval_seconds: 20,
+        verify_ssl: false,
+      });
+      renderFritzboxList(list);
+    }
+
+    function removeFritzbox(idx) {
+      const list = collectFritzboxFromDOM();
+      list.splice(idx, 1);
+      renderFritzboxList(list);
+    }
+
+    async function testFritzbox(idx) {
+      const list = collectFritzboxFromDOM();
+      const target = document.getElementById(`test-result-fb-${idx}`);
+      target.innerHTML = `<div class="alert alert-ok">Teste TR-064 Verbindung zu ${escapeHtml(list[idx].url)}…</div>`;
+      try {
+        const res = await fetch("/api/test/fritzbox", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(list[idx]),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          target.innerHTML = `<div class="alert alert-err"><strong>Fehlgeschlagen:</strong> ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        const d = data.devices[0];
+        target.innerHTML = `<div class="alert alert-ok"><strong>TR-064 verbunden in ${data.elapsed_ms} ms!</strong> ${escapeHtml(d.name)} (${escapeHtml(d.mac)}, ${escapeHtml(d.firmware)}, ${d.wireless_clients} WLAN / ${d.arp_entries} Hosts)</div>`;
+      } catch (e) {
+        target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function parseMacCsv(str) {
+      return str.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+
+    function buildOpnsensePayload() {
+      const obj = {
+        enabled: document.getElementById("opn-enabled").checked,
+        name: document.getElementById("opn-name").value.trim() || "OPNsense-GW",
+        url: document.getElementById("opn-url").value.trim(),
+        api_key: document.getElementById("opn-key").value.trim(),
+        api_secret: document.getElementById("opn-secret").value.trim(),
+        wan_interface: document.getElementById("opn-wan").value.trim() || "wan",
+        wan2_interface: document.getElementById("opn-wan2").value.trim() || null,
+        unifi_model: document.getElementById("opn-model").value,
+        block_alias: document.getElementById("opn-alias").value.trim() || "unifi_bridge_blocked",
+        poll_interval_seconds: parseInt(document.getElementById("opn-poll").value, 10) || 15,
+        verify_ssl: document.getElementById("opn-ssl").checked,
+      };
+      const mac = document.getElementById("opn-mac").value.trim();
+      if (mac) obj.mac = mac;
+      return obj;
+    }
+
+    function buildOmadaPayload() {
+      return {
+        enabled: document.getElementById("omada-enabled").checked,
+        name: document.getElementById("omada-name").value.trim() || "Omada-SDN",
+        url: document.getElementById("omada-url").value.trim(),
+        omadac_id: document.getElementById("omada-id").value.trim(),
+        site_id: document.getElementById("omada-site").value.trim(),
+        auth_mode: document.getElementById("omada-auth-mode").value,
+        client_id: document.getElementById("omada-client-id").value.trim() || null,
+        client_secret: document.getElementById("omada-client-secret").value.trim() || null,
+        username: document.getElementById("omada-user").value.trim() || null,
+        password: document.getElementById("omada-pass").value || null,
+        ap_model: document.getElementById("omada-ap-model").value.trim() || "U6-Pro",
+        switch_model: document.getElementById("omada-sw-model").value.trim() || "US24P250",
+        gateway_model: document.getElementById("omada-gw-model").value.trim() || "UGW3",
+        include_macs: parseMacCsv(document.getElementById("omada-include").value),
+        exclude_macs: parseMacCsv(document.getElementById("omada-exclude").value),
+        poll_interval_seconds: parseInt(document.getElementById("omada-poll").value, 10) || 15,
+        verify_ssl: document.getElementById("omada-ssl").checked,
+      };
+    }
+
+    async function saveFullConfig() {
+      const opn = buildOpnsensePayload();
+      const om = buildOmadaPayload();
+      const mt = collectMikrotikFromDOM().filter((m) => m.url);
+      const fb = collectFritzboxFromDOM().filter((f) => f.url);
+
+      const payload = {
+        log_level: document.getElementById("global-log-level").value,
+        disabled_macs: (currentConfig && currentConfig.disabled_macs) || [],
+        unifi: {
+          inform_url: document.getElementById("unifi-inform-url").value.trim(),
+          cipher: document.getElementById("unifi-cipher").value,
+          compress: document.getElementById("unifi-compress").checked,
+          verify_ssl: document.getElementById("unifi-verify-ssl").checked,
+          allow_unifi_updates: document.getElementById("unifi-allow-updates").checked,
+          inform_interval_seconds: parseInt(document.getElementById("unifi-interval").value, 10) || 15,
+          controller_url: document.getElementById("unifi-controller-url").value.trim() || null,
+          site: document.getElementById("unifi-site").value.trim() || "default",
+          is_unifi_os: document.getElementById("unifi-is-os").value,
+          api_key: document.getElementById("unifi-api-key").value.trim() || null,
+          username: document.getElementById("unifi-username").value.trim() || null,
+          password: document.getElementById("unifi-password").value || null,
+        },
+        opnsense: opn.url ? opn : null,
+        omada: om.url ? om : null,
+        mikrotik: mt,
+        fritzbox: fb,
+      };
+
+      try {
+        const res = await fetch("/api/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error + (data.details ? ": " + JSON.stringify(data.details) : ""));
+        }
+        currentConfig = data.config;
+        populateConfigForms();
+        showToast("Konfiguration gespeichert & live geladen!", "ok");
+        setTimeout(fetchStatus, 1200);
+      } catch (e) {
+        showToast(`Fehler beim Speichern: ${e.message}`, "err");
+      }
+    }
+
+    async function testVendor(vendor) {
+      const target = document.getElementById(`test-result-${vendor}`);
+      target.innerHTML = `<div class="alert alert-ok">Teste Verbindung zu ${vendor}…</div>`;
+      const body = vendor === "opnsense" ? buildOpnsensePayload() : buildOmadaPayload();
+      try {
+        const res = await fetch(`/api/test/${vendor}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          target.innerHTML = `<div class="alert alert-err"><strong>Verbindung fehlgeschlagen:</strong> ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        const names = data.devices.map((d) => `${d.name} (${d.mac}, ${d.role})`).join(", ") || "keine Geräte";
+        target.innerHTML = `<div class="alert alert-ok"><strong>Verbunden in ${data.elapsed_ms} ms!</strong> Gefunden (${data.devices.length}): ${escapeHtml(names)}</div>`;
+      } catch (e) {
+        target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function testMikrotik(idx) {
+      const list = collectMikrotikFromDOM();
+      const target = document.getElementById(`test-result-mt-${idx}`);
+      target.innerHTML = `<div class="alert alert-ok">Teste Verbindung zu ${escapeHtml(list[idx].url)}…</div>`;
+      try {
+        const res = await fetch("/api/test/mikrotik", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(list[idx]),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          target.innerHTML = `<div class="alert alert-err"><strong>Fehlgeschlagen:</strong> ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        const d = data.devices[0];
+        target.innerHTML = `<div class="alert alert-ok"><strong>Verbunden in ${data.elapsed_ms} ms!</strong> ${escapeHtml(d.name)} (${escapeHtml(d.mac)}, ${escapeHtml(d.firmware)}, ${d.ports} Ports)</div>`;
+      } catch (e) {
+        target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function fetchEvents() {
+      try {
+        const res = await fetch("/api/events?limit=100");
+        if (!res.ok) return;
+        const data = await res.json();
+        const tbody = document.getElementById("events-tbody");
+        if (!data.database_enabled) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">Keine Datenbank gekoppelt (DATABASE_URL nicht gesetzt).</td></tr>`;
+          return;
+        }
+        if (!data.events || data.events.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">Noch keine Audit-Events vorhanden.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = data.events.map((ev) => {
+          const ts = new Date(ev.created_at * 1000).toLocaleString("de-DE");
+          const lvlClass = ev.level === "ERROR" ? "badge-err" : (ev.level === "WARNING" ? "badge-warn" : "badge-ok");
+          return `<tr>
+            <td class="mono">${escapeHtml(ts)}</td>
+            <td><span class="badge ${lvlClass}">${escapeHtml(ev.level)}</span></td>
+            <td class="mono">${escapeHtml(ev.vendor)}</td>
+            <td class="mono">${escapeHtml(ev.device_mac || "—")}</td>
+            <td class="mono">${escapeHtml(ev.event_type)}</td>
+            <td>${escapeHtml(ev.message)}</td>
+          </tr>`;
+        }).join("");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    let lastImportBundle = null;
+
+    function populateImportSources() {
+      const sel = document.getElementById("import-source-select");
+      if (!sel || !currentConfig) return;
+      const opts = [];
+      if (currentConfig.opnsense && currentConfig.opnsense.url) {
+        opts.push(`<option value="opnsense">OPNsense (${escapeHtml(currentConfig.opnsense.name)})</option>`);
+      }
+      if (currentConfig.omada && currentConfig.omada.url) {
+        opts.push(`<option value="omada">TP-Link Omada (${escapeHtml(currentConfig.omada.name)})</option>`);
+      }
+      (currentConfig.mikrotik || []).forEach((m, idx) => {
+        opts.push(`<option value="mikrotik:${idx}">MikroTik (${escapeHtml(m.name)} · ${escapeHtml(m.url)})</option>`);
+      });
+      sel.innerHTML = opts.length
+        ? opts.join("")
+        : `<option value="">Kein Quellgerät konfiguriert</option>`;
+    }
+
+    function statusBadgeHtml(st) {
+      if (st === "create") return `<span class="badge badge-ok">Neu in UniFi</span>`;
+      if (st === "update") return `<span class="badge badge-warn">Update</span>`;
+      if (st === "exists") return `<span class="badge badge-muted">Bereits vorhanden</span>`;
+      if (st === "not_adopted") return `<span class="badge badge-warn">Noch nicht adoptiert</span>`;
+      return `<span class="badge badge-muted">Ungeprüft</span>`;
+    }
+
+    async function runImportPreview() {
+      const source = document.getElementById("import-source-select").value;
+      if (!source) {
+        showToast("Bitte zuerst ein Quellgerät konfigurieren", "err");
+        return;
+      }
+      const btn = document.getElementById("btn-import-preview");
+      const banner = document.getElementById("import-banner");
+      btn.disabled = true;
+      btn.textContent = "Lese Konfiguration…";
+      banner.innerHTML = "";
+      try {
+        const res = await fetch("/api/import/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Vorschau fehlgeschlagen");
+        lastImportBundle = data;
+        renderImportPreview(data);
+        document.getElementById("import-preview-area").style.display = "block";
+        document.getElementById("btn-import-apply").disabled = !data.unifi_connected;
+        if (!data.unifi_connected) {
+          banner.innerHTML = `<div class="alert alert-err"><strong>Hinweis zur UniFi Management API:</strong> ${escapeHtml(data.unifi_warning || "Keine Zugangsdaten hinterlegt")}. Bitte im Tab <strong>UniFi Controller</strong> API-Key oder Admin-Login speichern, um den Import auszuführen.</div>`;
+        } else {
+          banner.innerHTML = `<div class="alert alert-ok"><strong>Live-Abgleich mit UniFi erfolgreich!</strong> Wähle unten die gewünschten Einträge aus und klicke auf „Ausgewählte in UniFi importieren“.</div>`;
+        }
+      } catch (e) {
+        banner.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Konfiguration auslesen (Vorschau)";
+      }
+    }
+
+    function renderImportPreview(b) {
+      document.getElementById("imp-net-count").textContent = b.networks.length;
+      document.getElementById("imp-net-tbody").innerHTML = b.networks.length
+        ? b.networks.map((n, i) => `<tr>
+            <td><input type="checkbox" class="imp-net-chk" data-idx="${i}" ${n.unifi_status === "create" ? "checked" : ""} /></td>
+            <td><strong>${escapeHtml(n.name)}</strong></td>
+            <td class="mono">${n.vlan_id ?? "—"}</td>
+            <td class="mono">${escapeHtml(n.ip_subnet || "—")}</td>
+            <td class="mono">${escapeHtml(n.purpose)}</td>
+            <td>${statusBadgeHtml(n.unifi_status)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="mono" style="text-align:center;padding:18px;">Keine VLANs/Netzwerke gefunden</td></tr>`;
+
+      document.getElementById("imp-wlan-count").textContent = b.wlans.length;
+      document.getElementById("imp-wlan-tbody").innerHTML = b.wlans.length
+        ? b.wlans.map((w, i) => `<tr>
+            <td><input type="checkbox" class="imp-wlan-chk" data-idx="${i}" ${w.unifi_status === "create" ? "checked" : ""} /></td>
+            <td><strong>${escapeHtml(w.ssid)}</strong></td>
+            <td class="mono">${escapeHtml(w.security)}</td>
+            <td><input type="password" class="imp-wlan-pass" data-idx="${i}" value="${escapeHtml(w.passphrase || "")}" placeholder="${w.security === "open" ? "Offen" : "Min. 8 Zeichen"}" style="background:var(--bg-input);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);" /></td>
+            <td class="mono">${w.vlan_id ?? "—"}</td>
+            <td>${statusBadgeHtml(w.unifi_status)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="mono" style="text-align:center;padding:18px;">Keine WLANs/SSIDs gefunden</td></tr>`;
+
+      document.getElementById("imp-cli-count").textContent = b.clients.length;
+      document.getElementById("imp-cli-tbody").innerHTML = b.clients.length
+        ? b.clients.map((c, i) => `<tr>
+            <td><input type="checkbox" class="imp-cli-chk" data-idx="${i}" ${c.unifi_status === "create" ? "checked" : ""} /></td>
+            <td><strong>${escapeHtml(c.hostname)}</strong></td>
+            <td class="mono">${escapeHtml(c.mac)}</td>
+            <td class="mono">${escapeHtml(c.fixed_ip)}</td>
+            <td>${statusBadgeHtml(c.unifi_status)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="mono" style="text-align:center;padding:18px;">Keine statischen DHCP-Clients gefunden</td></tr>`;
+
+      document.getElementById("imp-dev-count").textContent = b.devices.length;
+      document.getElementById("imp-dev-tbody").innerHTML = b.devices.length
+        ? b.devices.map((d, i) => `<tr>
+            <td><input type="checkbox" class="imp-dev-chk" data-idx="${i}" ${d.unifi_status === "update" ? "checked" : ""} /></td>
+            <td><strong>${escapeHtml(d.name)}</strong></td>
+            <td class="mono">${escapeHtml(d.mac)}</td>
+            <td>${statusBadgeHtml(d.unifi_status)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="mono" style="text-align:center;padding:18px;">Keine Gerätenamen gefunden</td></tr>`;
+    }
+
+    async function runImportApply() {
+      if (!lastImportBundle) return;
+      const selectedNetworks = [];
+      document.querySelectorAll(".imp-net-chk:checked").forEach((el) => {
+        selectedNetworks.push(lastImportBundle.networks[parseInt(el.dataset.idx, 10)]);
+      });
+      const selectedWlans = [];
+      document.querySelectorAll(".imp-wlan-chk:checked").forEach((el) => {
+        const idx = parseInt(el.dataset.idx, 10);
+        const w = { ...lastImportBundle.wlans[idx] };
+        const passInput = document.querySelector(`.imp-wlan-pass[data-idx="${idx}"]`);
+        if (passInput) w.passphrase = passInput.value;
+        selectedWlans.push(w);
+      });
+      const selectedClients = [];
+      document.querySelectorAll(".imp-cli-chk:checked").forEach((el) => {
+        selectedClients.push(lastImportBundle.clients[parseInt(el.dataset.idx, 10)]);
+      });
+      const selectedDevices = [];
+      document.querySelectorAll(".imp-dev-chk:checked").forEach((el) => {
+        selectedDevices.push(lastImportBundle.devices[parseInt(el.dataset.idx, 10)]);
+      });
+
+      const payload = {
+        source: lastImportBundle.source,
+        source_label: lastImportBundle.source_label,
+        networks: selectedNetworks,
+        wlans: selectedWlans,
+        clients: selectedClients,
+        devices: selectedDevices,
+      };
+
+      const btn = document.getElementById("btn-import-apply");
+      const banner = document.getElementById("import-banner");
+      btn.disabled = true;
+      btn.textContent = "Importiere in UniFi…";
+      try {
+        const res = await fetch("/api/import/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Import fehlgeschlagen");
+        const cls = data.errors > 0 ? "alert-err" : "alert-ok";
+        banner.innerHTML = `<div class="alert ${cls}"><strong>Import abgeschlossen:</strong> ${data.imported} Eintrag/Einträge in UniFi importiert, ${data.errors} Fehler.</div>`;
+        showToast(`Import fertig: ${data.imported} importiert, ${data.errors} Fehler`, data.errors > 0 ? "err" : "ok");
+        await fetchEvents();
+      } catch (e) {
+        banner.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+        showToast(e.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ausgewählte in UniFi importieren";
+      }
+    }
+
+    async function fetchChangelog() {
+      try {
+        const res = await fetch("/api/changelog");
+        if (!res.ok) return;
+        const data = await res.json();
+        const cur = data.current;
+        document.getElementById("nav-version").textContent = `v${cur.semver}`;
+        document.getElementById("sidebar-version").textContent = `Version: ${cur.display}`;
+        document.getElementById("changelog-current-badge").textContent = `Aktuell: ${cur.display}`;
+        document.getElementById("changelog-list").innerHTML = (data.entries || []).map((e) => {
+          const kindClass = e.kind === "fix" ? "badge-warn" : (e.kind === "release" ? "badge-opnsense" : "badge-ok");
+          const items = (e.changes || []).map((c) => `<li style="margin:6px 0;color:var(--text);">${escapeHtml(c)}</li>`).join("");
+          return `<div class="card">
+            <div class="card-header">
+              <div>
+                <h3 style="display:inline-block;margin-right:10px;">${escapeHtml(e.display)} — ${escapeHtml(e.title)}</h3>
+                <span class="badge ${kindClass}">${escapeHtml(e.kind.toUpperCase())}</span>
+              </div>
+              <span class="mono">${escapeHtml(e.date)}</span>
+            </div>
+            <ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.5;">${items}</ul>
+          </div>`;
+        }).join("");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    let omadaProfiles = null;
+    let designerPorts = [];
+    let selectedPortIdx = 1;
+
+    async function fetchOmadaProfiles() {
+      try {
+        const res = await fetch("/api/omada/profiles");
+        if (!res.ok) return;
+        omadaProfiles = await res.json();
+        selectDesignerModel();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function selectDesignerModel() {
+      if (!omadaProfiles) return;
+      const key = document.getElementById("pd-model").value;
+      const prof = omadaProfiles.switches[key];
+      if (!prof) return;
+      designerPorts = prof.ports.map((p) => ({
+        port_idx: p.port_idx,
+        name: p.label,
+        media: p.media,
+        poe_capable: p.poe_capable,
+        poe_enable: false,
+        enable: true,
+        pvid: 1,
+        tagged_vlans: "",
+        preset: "",
+      }));
+      selectedPortIdx = 1;
+      renderDesignerChassis();
+      loadPortIntoEditor(1);
+      validateSwitchPlan();
+    }
+
+    function renderDesignerChassis() {
+      const box = document.getElementById("pd-chassis");
+      box.innerHTML = designerPorts.map((p) => {
+        const cls = [
+          "port-tile",
+          p.media !== "GE" ? "sfp" : "",
+          p.poe_enable ? "poe-on" : "",
+          !p.enable ? "disabled" : "",
+          p.port_idx === selectedPortIdx ? "selected" : "",
+        ].filter(Boolean).join(" ");
+        const badge = p.poe_enable ? "⚡ PoE+" : (p.media !== "GE" ? p.media : (p.poe_capable ? "PoE fähig" : "GbE"));
+        return `<div class="${cls}" onclick="loadPortIntoEditor(${p.port_idx})">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:12px;">#${p.port_idx}</strong>
+            <span class="mono" style="font-size:10px;">${escapeHtml(badge)}</span>
+          </div>
+          <div style="font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</div>
+          <div class="mono" style="font-size:10px;">PVID ${p.pvid}${p.tagged_vlans ? " · T:" + escapeHtml(p.tagged_vlans) : ""}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function loadPortIntoEditor(idx) {
+      selectedPortIdx = idx;
+      const p = designerPorts.find((x) => x.port_idx === idx);
+      if (!p) return;
+      document.getElementById("pd-editor-title").textContent = `Port #${p.port_idx} konfigurieren`;
+      document.getElementById("pd-editor-spec").textContent = `${p.media} · ${p.poe_capable ? "802.3af/at PoE+" : "Kein PoE"}`;
+      document.getElementById("pd-preset").value = p.preset || "";
+      document.getElementById("pd-port-name").value = p.name;
+      document.getElementById("pd-pvid").value = p.pvid;
+      document.getElementById("pd-tagged").value = p.tagged_vlans;
+      const poeChk = document.getElementById("pd-poe");
+      poeChk.checked = p.poe_enable;
+      poeChk.disabled = !p.poe_capable;
+      document.getElementById("pd-enable").checked = p.enable;
+      renderDesignerChassis();
+    }
+
+    function applyPortPreset() {
+      const p = designerPorts.find((x) => x.port_idx === selectedPortIdx);
+      if (!p) return;
+      const preset = document.getElementById("pd-preset").value;
+      p.preset = preset;
+      if (preset === "EAP773" || preset === "EAP660 HD" || preset === "EAP620 HD" || preset === "EAP610") {
+        p.name = `${preset} (P${p.port_idx})`;
+        p.poe_enable = p.poe_capable;
+        p.pvid = 1;
+        p.tagged_vlans = "10, 20";
+        p.enable = true;
+      } else if (preset === "UPLINK") {
+        p.name = `Uplink-Trunk (P${p.port_idx})`;
+        p.poe_enable = false;
+        p.pvid = 1;
+        p.tagged_vlans = "10, 20, 30";
+        p.enable = true;
+      } else if (preset === "ACCESS") {
+        p.name = `Client-LAN (P${p.port_idx})`;
+        p.poe_enable = false;
+        p.pvid = 10;
+        p.tagged_vlans = "";
+        p.enable = true;
+      }
+      loadPortIntoEditor(selectedPortIdx);
+      validateSwitchPlan();
+    }
+
+    function updateSelectedPort() {
+      const p = designerPorts.find((x) => x.port_idx === selectedPortIdx);
+      if (!p) return;
+      p.name = document.getElementById("pd-port-name").value.trim() || `Port ${p.port_idx}`;
+      p.pvid = parseInt(document.getElementById("pd-pvid").value, 10) || 1;
+      p.tagged_vlans = document.getElementById("pd-tagged").value.trim();
+      p.poe_enable = p.poe_capable && document.getElementById("pd-poe").checked;
+      p.enable = document.getElementById("pd-enable").checked;
+      renderDesignerChassis();
+      validateSwitchPlan();
+    }
+
+    async function validateSwitchPlan() {
+      const model_key = document.getElementById("pd-model").value;
+      const res = await fetch("/api/omada/ports/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_key, ports: designerPorts }),
+      });
+      const data = await res.json();
+      const pct = data.poe_budget_w > 0 ? Math.min(100, Math.round((data.estimated_poe_w / data.poe_budget_w) * 100)) : 0;
+      document.getElementById("pd-poe-text").textContent = data.poe_budget_w > 0
+        ? `${data.estimated_poe_w} W / ${data.poe_budget_w} W (${pct}%)`
+        : "Kein PoE (Non-PoE Switch)";
+      document.getElementById("pd-poe-bar").style.width = `${pct}%`;
+
+      const box = document.getElementById("pd-validation-box");
+      const msgs = [];
+      (data.errors || []).forEach((e) => msgs.push(`<div class="alert alert-err">${escapeHtml(e)}</div>`));
+      (data.warnings || []).forEach((w) => msgs.push(`<div class="alert alert-ok" style="border-color:var(--warning);color:#fde68a;">${escapeHtml(w)}</div>`));
+      box.innerHTML = msgs.join("");
+      return data;
+    }
+
+    async function applySwitchPlan() {
+      const model_key = document.getElementById("pd-model").value;
+      const switch_mac = document.getElementById("pd-switch-mac").value.trim();
+      if (!switch_mac) {
+        showToast("Bitte Ziel-Switch MAC eintragen", "err");
+        return;
+      }
+      const res = await fetch("/api/omada/ports/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_key, switch_mac, ports: designerPorts }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Anwenden fehlgeschlagen", "err");
+        return;
+      }
+      showToast(`${data.applied} Ports auf ${model_key} angewendet (${data.errors.length} Fehler)`, data.errors.length ? "err" : "ok");
+      await fetchEvents();
+    }
+
+    // Init
+    (async () => {
+      await fetchConfig();
+      await fetchStatus();
+      await fetchEvents();
+      await fetchChangelog();
+      await fetchOmadaProfiles();
+      setInterval(fetchStatus, 5000);
+      setInterval(fetchEvents, 10000);
+    })();
+  </script>
+</body>
+</html>

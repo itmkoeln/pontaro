@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pontaro-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pontaro}
+      POSTGRES_USER: ${POSTGRES_USER:-pontaro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+    volumes:
+      - pontaro_pgdata:/var/lib/postgresql/data
+    networks:
+      - pontaro_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pontaro} -d ${POSTGRES_DB:-pontaro}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  pontaro:
+    build: .
+    image: pontaro:latest
+    container_name: pontaro
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8090}:8090"
+    networks:
+      - pontaro_net
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-pontaro}:${POSTGRES_PASSWORD:-changeme_strong_password}@postgres:5432/${POSTGRES_DB:-pontaro}"
+      UNIFI_BRIDGE_CONFIG: /app/config.yaml
+    volumes:
+      - pontaro_data:/data
+
+networks:
+  pontaro_net:
+    driver: bridge
+
+volumes:
+  pontaro_pgdata:
+  pontaro_data:

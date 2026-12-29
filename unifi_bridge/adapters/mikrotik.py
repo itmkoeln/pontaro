@@ -1,0 +1,729 @@
+"""Real MikroTik RouterOS v7+ REST API (/rest/...) adapter."""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import re
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from unifi_bridge.adapters.base import (
+    ArpEntry,
+    DeviceRole,
+    DeviceSnapshot,
+    InterfaceInfo,
+    PortInfo,
+    SfpInfo,
+    StationInfo,
+    SystemStats,
+    UpdateStatus,
+    VapInfo,
+    VendorAdapter,
+)
+from unifi_bridge.config import MikrotikDeviceConfig, normalize_mac
+
+logger = logging.getLogger(__name__)
+
+
+_ROS_UPTIME_RE = re.compile(
+    r"(?:(?P<w>\d+)w)?(?:(?P<d>\d+)d)?(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?:(?P<s>\d+)s)?"
+)
+
+
+def parse_routeros_uptime(raw: Any) -> int:
+    """Parse RouterOS uptime strings like '3w2d4h15m10s' into seconds."""
+    text = str(raw or "").strip().lower()
+    if not text:
+        return 1
+    if text.isdigit():
+        return max(1, int(text))
+    match = _ROS_UPTIME_RE.fullmatch(text)
+    if not match:
+        return 1
+    total = (
+        int(match.group("w") or 0) * 604800
+        + int(match.group("d") or 0) * 86400
+        + int(match.group("h") or 0) * 3600
+        + int(match.group("m") or 0) * 60
+        + int(match.group("s") or 0)
+    )
+    return max(1, total)
+
+
+def _parse_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(float(str(val).strip()))
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_float(val: Any, default: float = 0.0) -> float:
+    try:
+        return float(str(val).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_bool(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in ("true", "yes", "1")
+
+
+def _parse_speed_mbps(speed_str: Any) -> int:
+    text = str(speed_str or "").lower()
+    if "100g" in text:
+        return 100000
+    if "40g" in text:
+        return 40000
+    if "25g" in text:
+        return 25000
+    if "10g" in text:
+        return 10000
+    if "5g" in text:
+        return 5000
+    if "2.5g" in text:
+        return 2500
+    if "1g" in text or "1000m" in text:
+        return 1000
+    if "100m" in text:
+        return 100
+    if "10m" in text:
+        return 10
+    return 1000
+
+
+def _freq_to_radio_and_channel(freq_mhz: int) -> tuple[str, int]:
+    if 2400 <= freq_mhz <= 2500:
+        ch = 14 if freq_mhz == 2484 else max(1, (freq_mhz - 2407) // 5)
+        return "ng", ch
+    if 5925 <= freq_mhz <= 7125:
+        ch = max(1, (freq_mhz - 5950) // 5)
+        return "6e", ch
+    if 5000 <= freq_mhz < 5925:
+        ch = max(36, (freq_mhz - 5000) // 5)
+        return "na", ch
+    return "na", 36
+
+
+_MIKROTIK_BOARD_UNIFI_MODELS: dict[str, tuple[DeviceRole, str]] = {
+    "CRS326-24G-2S+RM": (DeviceRole.SWITCH, "USW-Pro-24"),
+    "CRS326-24G-2S+": (DeviceRole.SWITCH, "USW-Pro-24"),
+    "CRS317-1G-16S+RM": (DeviceRole.SWITCH, "USW-Pro-Aggregation"),
+    "CRS317-1G-16S+": (DeviceRole.SWITCH, "USW-Pro-Aggregation"),
+    "CRS312-4C+8XG-RM": (DeviceRole.SWITCH, "US16XG"),
+    "CRS312-4C+8XG": (DeviceRole.SWITCH, "US16XG"),
+    "CRS305-1G-4S+IN": (DeviceRole.SWITCH, "USW-Aggregation"),
+    "CRS305-1G-4S+": (DeviceRole.SWITCH, "USW-Aggregation"),
+}
+
+
+def match_mikrotik_board(board_name: str | None) -> tuple[DeviceRole, str] | None:
+    if not board_name:
+        return None
+    norm = board_name.upper().strip()
+    for key, val in _MIKROTIK_BOARD_UNIFI_MODELS.items():
+        if key in norm:
+            return val
+    return None
+
+
+class MikrotikAdapter(VendorAdapter):
+    """Real adapter for a MikroTik RouterOS v7+ device via its built-in REST API."""
+
+    vendor_name = "mikrotik"
+
+    def __init__(
+        self, config: MikrotikDeviceConfig, http_client: httpx.AsyncClient | None = None
+    ) -> None:
+        self._config = config
+        self._base_url = config.url.rstrip("/")
+        self._owns_client = http_client is None
+        self._http = http_client or httpx.AsyncClient(
+            base_url=self._base_url,
+            auth=(config.username, config.password),
+            verify=config.verify_ssl,
+            timeout=httpx.Timeout(config.request_timeout_seconds),
+        )
+        self._last_arp_by_mac: dict[str, str] = {}
+        self._poe_id_by_port_idx: dict[int, str] = {}
+
+    async def close(self) -> None:
+        if self._owns_client:
+            await self._http.aclose()
+
+    async def _try_get(self, path: str) -> Any:
+        try:
+            resp = await self._http.get(path)
+            if resp.status_code == 200:
+                return resp.json()
+        except Exception as exc:
+            logger.debug("MikroTik optional endpoint %s unavailable: %s", path, exc)
+        return None
+
+    async def poll_all(self) -> list[DeviceSnapshot]:
+        res_resp = await self._http.get("/rest/system/resource")
+        res_resp.raise_for_status()
+        resource = res_resp.json()
+        if not isinstance(resource, dict):
+            resource = {}
+
+        identity = await self._try_get("/rest/system/identity") or {}
+        health = await self._try_get("/rest/system/health") or []
+        interfaces_raw = await self._try_get("/rest/interface") or []
+        eth_raw = await self._try_get("/rest/interface/ethernet") or []
+        poe_raw = await self._try_get("/rest/interface/ethernet/poe") or []
+        ip_addrs_raw = await self._try_get("/rest/ip/address") or []
+        bridge_hosts_raw = await self._try_get("/rest/interface/bridge/host") or []
+        bridge_ports_raw = await self._try_get("/rest/interface/bridge/port") or []
+        bridge_vlans_raw = await self._try_get("/rest/interface/bridge/vlan") or []
+        arp_raw = await self._try_get("/rest/ip/arp") or []
+        dhcp_raw = await self._try_get("/rest/ip/dhcp-server/lease") or []
+
+        # Wireless: try RouterOS 7 wifi-qcom first, fallback to legacy wireless
+        wifi_ifaces = await self._try_get("/rest/interface/wifi")
+        wifi_regs = await self._try_get("/rest/interface/wifi/registration-table")
+        if wifi_ifaces is None:
+            wifi_ifaces = await self._try_get("/rest/interface/wireless") or []
+            wifi_regs = await self._try_get("/rest/interface/wireless/registration-table") or []
+        else:
+            wifi_regs = wifi_regs or []
+
+        # System metrics
+        uptime_sec = parse_routeros_uptime(resource.get("uptime"))
+        cpu_pct = _parse_float(resource.get("cpu-load"))
+        mem_total = _parse_int(resource.get("total-memory"))
+        mem_free = _parse_int(resource.get("free-memory"))
+        mem_used = max(0, mem_total - mem_free)
+        mem_pct = (mem_used / mem_total * 100.0) if mem_total > 0 else 0.0
+        version = str(resource.get("version") or "RouterOS")
+        board_name = str(resource.get("board-name") or "")
+        dev_name = self._config.name or str(identity.get("name") or board_name or "MikroTik")
+
+        temp_c: float | None = None
+        if isinstance(health, list):
+            for metric in health:
+                if isinstance(metric, dict) and "temp" in str(metric.get("name") or "").lower():
+                    temp_c = _parse_float(metric.get("value"))
+                    break
+
+        # IP address lookup by interface name
+        ip_by_iface: dict[str, tuple[str, str]] = {}
+        for item in ip_addrs_raw if isinstance(ip_addrs_raw, list) else []:
+            if not isinstance(item, dict) or _parse_bool(item.get("disabled")):
+                continue
+            cidr = str(item.get("address") or "")
+            if_name = str(item.get("interface") or "")
+            if "/" in cidr and if_name:
+                try:
+                    iface_obj = ipaddress.IPv4Interface(cidr)
+                    ip_by_iface[if_name] = (str(iface_obj.ip), str(iface_obj.netmask))
+                except ValueError:
+                    pass
+
+        # DHCP hostname & IP lookup by MAC
+        dhcp_by_mac: dict[str, tuple[str, str]] = {}
+        for lease in dhcp_raw if isinstance(dhcp_raw, list) else []:
+            if not isinstance(lease, dict):
+                continue
+            raw_mac = lease.get("mac-address")
+            if not raw_mac:
+                continue
+            try:
+                norm_mac = normalize_mac(str(raw_mac))
+                dhcp_by_mac[norm_mac] = (
+                    str(lease.get("address") or ""),
+                    str(lease.get("host-name") or ""),
+                )
+            except ValueError:
+                pass
+
+        # ARP table
+        arp_table: list[ArpEntry] = []
+        self._last_arp_by_mac.clear()
+        for entry in arp_raw if isinstance(arp_raw, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            raw_mac = entry.get("mac-address")
+            ip_val = str(entry.get("address") or "").strip()
+            if not raw_mac or not ip_val:
+                continue
+            try:
+                norm_mac = normalize_mac(str(raw_mac))
+            except ValueError:
+                continue
+            self._last_arp_by_mac[norm_mac] = ip_val
+            hostname = dhcp_by_mac.get(norm_mac, ("", ""))[1]
+            arp_table.append(
+                ArpEntry(
+                    mac=norm_mac,
+                    ip=ip_val,
+                    interface=str(entry.get("interface") or ""),
+                    hostname=hostname,
+                )
+            )
+
+        # Bridge host FDB per interface name
+        fdb_by_iface: dict[str, list[dict[str, object]]] = {}
+        for host in bridge_hosts_raw if isinstance(bridge_hosts_raw, list) else []:
+            if not isinstance(host, dict) or _parse_bool(host.get("local")):
+                continue
+            raw_mac = host.get("mac-address")
+            on_iface = str(host.get("on-interface") or "")
+            if not raw_mac or not on_iface:
+                continue
+            try:
+                norm_mac = normalize_mac(str(raw_mac))
+            except ValueError:
+                continue
+            ip_addr = self._last_arp_by_mac.get(norm_mac) or dhcp_by_mac.get(norm_mac, ("", ""))[0]
+            hostname = dhcp_by_mac.get(norm_mac, ("", ""))[1]
+            fdb_by_iface.setdefault(on_iface, []).append(
+                {
+                    "mac": norm_mac,
+                    "ip": ip_addr,
+                    "hostname": hostname,
+                    "vlan": _parse_int(host.get("vid"), 1),
+                }
+            )
+
+        # Port VLAN mapping (PVID + tagged VLANs per interface name)
+        pvid_by_iface: dict[str, int] = {}
+        for bp in (bridge_ports_raw if isinstance(bridge_ports_raw, list) else []):
+            if isinstance(bp, dict) and bp.get("interface"):
+                pvid_val = _parse_int(bp.get("pvid"))
+                if pvid_val > 0:
+                    pvid_by_iface[str(bp["interface"])] = pvid_val
+
+        tagged_by_iface: dict[str, set[int]] = {}
+        for bv in (bridge_vlans_raw if isinstance(bridge_vlans_raw, list) else []):
+            if not isinstance(bv, dict) or _parse_bool(bv.get("disabled")):
+                continue
+            vids: list[int] = []
+            for part in str(bv.get("vlan-ids") or "").split(","):
+                part = part.strip()
+                if part.isdigit():
+                    vids.append(int(part))
+            tagged_raw = bv.get("tagged") or []
+            if isinstance(tagged_raw, str):
+                tagged_ifaces = [x.strip() for x in tagged_raw.split(",") if x.strip()]
+            elif isinstance(tagged_raw, list):
+                tagged_ifaces = [str(x).strip() for x in tagged_raw if str(x).strip()]
+            else:
+                tagged_ifaces = []
+            for tif in tagged_ifaces:
+                tagged_by_iface.setdefault(tif, set()).update(vids)
+
+        # Ethernet details & PoE lookup by interface name
+        eth_by_name = {
+            str(e.get("name")): e
+            for e in (eth_raw if isinstance(eth_raw, list) else [])
+            if isinstance(e, dict) and e.get("name")
+        }
+        poe_by_name = {
+            str(p.get("name")): p
+            for p in (poe_raw if isinstance(poe_raw, list) else [])
+            if isinstance(p, dict) and p.get("name")
+        }
+
+        interfaces: list[InterfaceInfo] = []
+        ports: list[PortInfo] = []
+        self._poe_id_by_port_idx.clear()
+        port_idx = 0
+        detected_mac: str | None = None
+
+        for iface in interfaces_raw if isinstance(interfaces_raw, list) else []:
+            if not isinstance(iface, dict):
+                continue
+            if_name = str(iface.get("name") or "")
+            if_type = str(iface.get("type") or "").lower()
+            raw_mac = iface.get("mac-address")
+            norm_mac = ""
+            if raw_mac:
+                try:
+                    norm_mac = normalize_mac(str(raw_mac))
+                    if detected_mac is None and if_type in ("bridge", "ether"):
+                        detected_mac = norm_mac
+                except ValueError:
+                    pass
+
+            running = _parse_bool(iface.get("running"))
+            disabled = _parse_bool(iface.get("disabled"))
+            ip_addr, netmask = ip_by_iface.get(if_name, ("", "255.255.255.0"))
+            eth_detail = eth_by_name.get(if_name, {})
+            speed_mbps = _parse_speed_mbps(eth_detail.get("speed")) if running else 0
+            full_duplex = _parse_bool(eth_detail.get("full-duplex", True))
+
+            if norm_mac:
+                interfaces.append(
+                    InterfaceInfo(
+                        name=if_name,
+                        mac=norm_mac,
+                        ip=ip_addr,
+                        netmask=netmask,
+                        up=running and not disabled,
+                        speed_mbps=speed_mbps or 1000,
+                        full_duplex=full_duplex,
+                        is_wan=("wan" in if_name.lower()),
+                        rx_bytes=_parse_int(iface.get("rx-byte")),
+                        tx_bytes=_parse_int(iface.get("tx-byte")),
+                        rx_packets=_parse_int(iface.get("rx-packet")),
+                        tx_packets=_parse_int(iface.get("tx-packet")),
+                        rx_errors=_parse_int(iface.get("rx-error")),
+                        tx_errors=_parse_int(iface.get("tx-error")),
+                        rx_dropped=_parse_int(iface.get("rx-drop")),
+                        tx_dropped=_parse_int(iface.get("tx-drop")),
+                    )
+                )
+
+            if if_type == "ether":
+                port_idx += 1
+                poe = poe_by_name.get(if_name)
+                if poe and poe.get(".id"):
+                    self._poe_id_by_port_idx[port_idx] = str(poe[".id"])
+                poe_enabled = bool(poe and str(poe.get("poe-out") or "off").lower() != "off")
+                is_sfp = "sfp" in if_name.lower() or "qsfp" in if_name.lower() or "combo" in if_name.lower()
+                sfp_info: SfpInfo | None = None
+                if is_sfp:
+                    sfp_info = await self._poll_sfp_monitor(if_name)
+                    if sfp_info and not speed_mbps and sfp_info.compliance:
+                        speed_mbps = _parse_speed_mbps(sfp_info.compliance)
+                if_low = if_name.lower()
+                if "qsfp28" in if_low or speed_mbps >= 100000:
+                    media = "QSFP28"
+                elif "qsfp" in if_low or speed_mbps >= 40000:
+                    media = "QSFP+"
+                elif "sfp28" in if_low or speed_mbps >= 25000:
+                    media = "SFP28"
+                elif is_sfp and ("sfpplus" in if_low or "sfp-sfpplus" in if_low or speed_mbps >= 10000):
+                    media = "SFP+"
+                elif is_sfp:
+                    media = "SFP"
+                else:
+                    media = "GE"
+                ports.append(
+                    PortInfo(
+                        port_idx=port_idx,
+                        name=if_name,
+                        up=running and not disabled,
+                        enable=not disabled,
+                        speed_mbps=speed_mbps,
+                        full_duplex=full_duplex,
+                        media=media,
+                        rx_bytes=_parse_int(iface.get("rx-byte")),
+                        tx_bytes=_parse_int(iface.get("tx-byte")),
+                        rx_packets=_parse_int(iface.get("rx-packet")),
+                        tx_packets=_parse_int(iface.get("tx-packet")),
+                        rx_errors=_parse_int(iface.get("rx-error")),
+                        tx_errors=_parse_int(iface.get("tx-error")),
+                        poe_capable=poe is not None,
+                        poe_enable=poe_enabled,
+                        poe_power_w=_parse_float(poe.get("poe-out-power")) if poe else 0.0,
+                        poe_voltage_v=_parse_float(poe.get("poe-out-voltage")) if poe else 0.0,
+                        poe_current_ma=_parse_float(poe.get("poe-out-current")) if poe else 0.0,
+                        pvid=pvid_by_iface.get(if_name),
+                        tagged_vlans=sorted(tagged_by_iface.get(if_name, set())),
+                        sfp=sfp_info,
+                        mac_table=fdb_by_iface.get(if_name, []),
+                    )
+                )
+
+        # Build VAPs if WiFi/Wireless interfaces exist
+        vaps = self._build_vaps(
+            wifi_ifaces if isinstance(wifi_ifaces, list) else [],
+            wifi_regs if isinstance(wifi_regs, list) else [],
+            dhcp_by_mac,
+        )
+
+        # Determine DeviceRole & UniFi model (auto-detect known RouterBOARDs like CRS326-24G-2S+RM)
+        board_match = match_mikrotik_board(board_name)
+        role = (
+            board_match[0]
+            if (self._config.role == "auto" and board_match is not None)
+            else self._resolve_role(vaps, ports)
+        )
+        unifi_model = self._config.unifi_model or (
+            board_match[1]
+            if board_match is not None
+            else {
+                DeviceRole.AP: "U6-Pro",
+                DeviceRole.SWITCH: "US24P250",
+                DeviceRole.GATEWAY: "UGW3",
+            }[role]
+        )
+
+        primary_mac = self._config.mac or detected_mac
+        if not primary_mac:
+            raise RuntimeError(f"MikroTik {dev_name} returned no MAC address; configure 'mac' explicitly")
+
+        mgmt_ip = urlparse(self._base_url).hostname or ""
+
+        return [
+            DeviceSnapshot(
+                vendor=self.vendor_name,
+                device_id=f"mikrotik:{primary_mac}",
+                mac=primary_mac,
+                name=dev_name,
+                ip=mgmt_ip,
+                role=role,
+                unifi_model=unifi_model,
+                firmware_version=f"RouterOS {version}",
+                uptime_seconds=uptime_sec,
+                sys_stats=SystemStats(
+                    cpu_pct=cpu_pct,
+                    mem_pct=mem_pct,
+                    mem_total_bytes=mem_total,
+                    mem_used_bytes=mem_used,
+                    loadavg_1=cpu_pct / 100.0,
+                    loadavg_5=cpu_pct / 100.0,
+                    loadavg_15=cpu_pct / 100.0,
+                    temperature_c=temp_c,
+                ),
+                interfaces=interfaces,
+                ports=ports,
+                vaps=vaps,
+                arp_table=arp_table,
+            )
+        ]
+
+    async def _poll_sfp_monitor(self, if_name: str) -> SfpInfo | None:
+        """Query MikroTik /rest/interface/ethernet/monitor for live SFP vendor & optical DDM telemetry."""
+        try:
+            resp = await self._http.post(
+                "/rest/interface/ethernet/monitor",
+                json={"numbers": if_name, "once": ""},
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            item = data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else None)
+            if not isinstance(item, dict):
+                return None
+            if "sfp-module-present" in item and not _parse_bool(item.get("sfp-module-present")):
+                return None
+            vendor = str(item.get("sfp-vendor-name") or "").strip()
+            part = str(item.get("sfp-vendor-part-number") or "").strip()
+            serial = str(item.get("sfp-vendor-serial") or "").strip()
+            if not (vendor or part or serial or _parse_bool(item.get("sfp-module-present"))):
+                return None
+
+            def _opt_float(key: str) -> float | None:
+                val = item.get(key)
+                if val is None or str(val).strip() == "":
+                    return None
+                cleaned = re.sub(r"[^0-9.\-+]", "", str(val))
+                try:
+                    return float(cleaned)
+                except ValueError:
+                    return None
+
+            return SfpInfo(
+                present=True,
+                vendor=vendor,
+                part_number=part,
+                serial=serial,
+                compliance=str(item.get("sfp-type") or item.get("rate") or "").strip(),
+                wavelength_nm=_opt_float("sfp-wavelength"),
+                temperature_c=_opt_float("sfp-temperature"),
+                voltage_v=_opt_float("sfp-supply-voltage"),
+                rx_power_dbm=_opt_float("sfp-rx-power"),
+                tx_power_dbm=_opt_float("sfp-tx-power"),
+                tx_bias_ma=_opt_float("sfp-tx-bias-current"),
+                rx_fault=_parse_bool(item.get("sfp-rx-loss", False)),
+                tx_fault=_parse_bool(item.get("sfp-tx-fault", False)),
+            )
+        except Exception as exc:
+            logger.debug("MikroTik SFP monitor unavailable on %s: %s", if_name, exc)
+            return None
+
+    def _resolve_role(self, vaps: list[VapInfo], ports: list[PortInfo]) -> DeviceRole:
+        if self._config.role == "ap":
+            return DeviceRole.AP
+        if self._config.role == "switch":
+            return DeviceRole.SWITCH
+        if self._config.role == "gateway":
+            return DeviceRole.GATEWAY
+        if vaps:
+            return DeviceRole.AP
+        if len(ports) >= 4:
+            return DeviceRole.SWITCH
+        return DeviceRole.GATEWAY
+
+    def _build_vaps(
+        self,
+        wifi_ifaces: list[dict[str, Any]],
+        regs: list[dict[str, Any]],
+        dhcp_by_mac: dict[str, tuple[str, str]],
+    ) -> list[VapInfo]:
+        vaps_by_name: dict[str, VapInfo] = {}
+        for wif in wifi_ifaces:
+            if not isinstance(wif, dict) or _parse_bool(wif.get("disabled")):
+                continue
+            if_name = str(wif.get("name") or "")
+            ssid = str(wif.get("configuration.ssid") or wif.get("ssid") or if_name)
+            raw_mac = wif.get("mac-address")
+            bssid = ""
+            if raw_mac:
+                try:
+                    bssid = normalize_mac(str(raw_mac))
+                except ValueError:
+                    pass
+            freq = _parse_int(wif.get("channel.frequency") or wif.get("frequency"), 5180)
+            radio, channel = _freq_to_radio_and_channel(freq)
+            vaps_by_name[if_name] = VapInfo(
+                essid=ssid,
+                bssid=bssid or "00:00:00:00:00:00",
+                radio=radio,
+                channel=channel,
+                up=_parse_bool(wif.get("running", True)),
+            )
+
+        for reg in regs:
+            if not isinstance(reg, dict):
+                continue
+            if_name = str(reg.get("interface") or "")
+            vap = vaps_by_name.get(if_name)
+            if vap is None:
+                continue
+            raw_mac = reg.get("mac-address")
+            if not raw_mac:
+                continue
+            try:
+                sta_mac = normalize_mac(str(raw_mac))
+            except ValueError:
+                continue
+
+            signal_raw = str(reg.get("signal") or reg.get("signal-strength") or "-65").split("@")[0]
+            signal_dbm = _parse_int(signal_raw, -65)
+            bytes_pair = str(reg.get("bytes") or "0,0").split(",")
+            tx_bytes = _parse_int(bytes_pair[0]) if len(bytes_pair) >= 1 else 0
+            rx_bytes = _parse_int(bytes_pair[1]) if len(bytes_pair) >= 2 else 0
+            ip_addr = self._last_arp_by_mac.get(sta_mac) or dhcp_by_mac.get(sta_mac, ("", ""))[0]
+            hostname = dhcp_by_mac.get(sta_mac, ("", ""))[1]
+
+            sta = StationInfo(
+                mac=sta_mac,
+                ip=ip_addr,
+                hostname=hostname,
+                signal_dbm=signal_dbm,
+                rssi=max(1, signal_dbm + 95),
+                rx_bytes=rx_bytes,
+                tx_bytes=tx_bytes,
+                uptime=parse_routeros_uptime(reg.get("uptime")),
+            )
+            vap.stations.append(sta)
+            vap.rx_bytes += rx_bytes
+            vap.tx_bytes += tx_bytes
+
+        return list(vaps_by_name.values())
+
+    # ------------------------------------------------------------------
+    # Actions
+    # ------------------------------------------------------------------
+    async def reboot_device(self, device: DeviceSnapshot) -> bool:
+        logger.warning("Executing real reboot on MikroTik device %s", device.name)
+        try:
+            await self._http.post("/rest/system/reboot", json={})
+        except httpx.RemoteProtocolError:
+            # RouterOS often closes the socket immediately upon reboot
+            pass
+        return True
+
+    async def kick_client(self, device: DeviceSnapshot, client_mac: str) -> bool:
+        target = normalize_mac(client_mac)
+        for endpoint in ("/rest/interface/wifi/registration-table", "/rest/interface/wireless/registration-table"):
+            regs = await self._try_get(endpoint)
+            if not isinstance(regs, list):
+                continue
+            for reg in regs:
+                raw_mac = reg.get("mac-address")
+                reg_id = reg.get(".id")
+                if raw_mac and reg_id:
+                    try:
+                        if normalize_mac(str(raw_mac)) == target:
+                            resp = await self._http.delete(f"{endpoint}/{reg_id}")
+                            resp.raise_for_status()
+                            logger.info("Kicked wireless client %s from MikroTik %s", target, device.name)
+                            return True
+                    except ValueError:
+                        continue
+        return False
+
+    async def block_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        target_ip = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        if not target_ip:
+            logger.warning("Cannot block %s on MikroTik %s: IP unknown", client_mac, device.name)
+            return False
+        resp = await self._http.put(
+            "/rest/ip/firewall/address-list",
+            json={
+                "list": self._config.block_address_list,
+                "address": target_ip,
+                "comment": f"unifi-bridge:{client_mac}",
+            },
+        )
+        resp.raise_for_status()
+        logger.info("Blocked %s (%s) on MikroTik %s", client_mac, target_ip, device.name)
+        return True
+
+    async def unblock_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        target_ip = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        entries = await self._try_get("/rest/ip/firewall/address-list")
+        if not isinstance(entries, list):
+            return False
+        removed = False
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("list") != self._config.block_address_list:
+                continue
+            if (target_ip and entry.get("address") == target_ip) or (
+                f"unifi-bridge:{client_mac.lower()}" in str(entry.get("comment") or "").lower()
+            ):
+                entry_id = entry.get(".id")
+                if entry_id:
+                    resp = await self._http.delete(f"/rest/ip/firewall/address-list/{entry_id}")
+                    resp.raise_for_status()
+                    removed = True
+        return removed
+
+    async def set_port_poe(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        poe_id = self._poe_id_by_port_idx.get(port_idx)
+        if not poe_id:
+            return False
+        resp = await self._http.patch(
+            f"/rest/interface/ethernet/poe/{poe_id}",
+            json={"poe-out": "auto-on" if enabled else "off"},
+        )
+        resp.raise_for_status()
+        logger.info("Set MikroTik %s port %d PoE=%s", device.name, port_idx, enabled)
+        return True
+
+    async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:
+        await self._http.post("/rest/system/package/update/check-for-updates", json={})
+        info = await self._try_get("/rest/system/package/update") or {}
+        if isinstance(info, list) and info:
+            info = info[0]
+        status_str = str(info.get("status") or "").lower() if isinstance(info, dict) else ""
+        latest = str(info.get("latest-version") or "") if isinstance(info, dict) else ""
+        available = "new version is available" in status_str
+        return UpdateStatus(
+            available=available,
+            current_version=device.firmware_version,
+            latest_version=latest,
+        )
+
+    async def start_update(self, device: DeviceSnapshot) -> bool:
+        logger.warning("Executing real RouterOS package update on %s", device.name)
+        try:
+            await self._http.post("/rest/system/package/update/install", json={})
+        except httpx.RemoteProtocolError:
+            pass
+        return True

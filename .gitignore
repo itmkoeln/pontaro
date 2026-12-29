@@ -1,0 +1,19 @@
+# Python / Virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+dist/
+build/
+
+# Local secrets & runtime state
+.env
+config.yaml
+*.db
+*.sqlite3
+state.json
+config.json
+/data/

@@ -1,0 +1,479 @@
+"""Real OPNsense REST API adapter (Gateway / Firewall)."""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import re
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from unifi_bridge.adapters.base import (
+    ArpEntry,
+    DeviceRole,
+    DeviceSnapshot,
+    GatewayHealth,
+    InterfaceInfo,
+    SystemStats,
+    UpdateStatus,
+    VendorAdapter,
+)
+from unifi_bridge.config import OpnsenseConfig, normalize_mac
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(float(str(value).replace(",", "").strip()))
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(str(value).replace("%", "").replace(",", "").strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_opnsense_uptime(raw: Any) -> int:
+    """Parse OPNsense uptime formats like '12 days, 04:15:30', '04:15:30', or integer seconds."""
+    if isinstance(raw, (int, float)):
+        return max(1, int(raw))
+    text = str(raw or "").strip()
+    if not text:
+        return 1
+    if text.isdigit():
+        return max(1, int(text))
+
+    total = 0
+    days_match = re.search(r"(\d+)\s+day", text)
+    if days_match:
+        total += int(days_match.group(1)) * 86400
+    hms_match = re.search(r"(\d+):(\d+):(\d+)", text)
+    if hms_match:
+        total += int(hms_match.group(1)) * 3600 + int(hms_match.group(2)) * 60 + int(hms_match.group(3))
+    else:
+        hm_match = re.search(r"(\d+):(\d+)", text)
+        if hm_match:
+            total += int(hm_match.group(1)) * 3600 + int(hm_match.group(2)) * 60
+    return max(1, total)
+
+
+def _parse_speed_mbps(media_str: Any, device_name: Any = None) -> int:
+    text = str(media_str or "").lower()
+    if "100g" in text:
+        return 100000
+    if "40g" in text:
+        return 40000
+    if "25g" in text:
+        return 25000
+    if "10g" in text or "10000" in text:
+        return 10000
+    if "5000" in text or "5g" in text:
+        return 5000
+    if "2500" in text or "2.5g" in text:
+        return 2500
+    if "1000" in text:
+        return 1000
+    if "100" in text:
+        return 100
+    if "10base" in text:
+        return 10
+    # VMware VMXNET3 (vmx*) and VirtIO/10G NICs often report 'autoselect' without speed string
+    dev = str(device_name or "").lower()
+    if dev.startswith(("vmx", "ix", "ixl", "mlx", "mce")):
+        return 10000
+    return 1000
+
+
+def _cidr_to_netmask(prefix_len: int) -> str:
+    try:
+        return str(ipaddress.IPv4Network(f"0.0.0.0/{prefix_len}").netmask)
+    except ValueError:
+        return "255.255.255.0"
+
+
+class OpnsenseAdapter(VendorAdapter):
+    """Connects directly to an OPNsense firewall via its REST API."""
+
+    vendor_name = "opnsense"
+
+    def __init__(self, config: OpnsenseConfig, http_client: httpx.AsyncClient | None = None) -> None:
+        self._config = config
+        self._base_url = config.url.rstrip("/")
+        self._owns_client = http_client is None
+        self._http = http_client or httpx.AsyncClient(
+            base_url=self._base_url,
+            auth=(config.api_key, config.api_secret),
+            verify=config.verify_ssl,
+            timeout=httpx.Timeout(config.request_timeout_seconds),
+        )
+        self._last_arp_by_mac: dict[str, str] = {}
+        # Tracks (monotonic_ts, rx_bytes, tx_bytes, rx_packets, tx_packets) per interface for real rate graphs
+        self._prev_if_counters: dict[str, tuple[float, int, int, int, int]] = {}
+
+    async def close(self) -> None:
+        if self._owns_client:
+            await self._http.aclose()
+
+    async def _get_json(self, path: str) -> Any:
+        resp = await self._http.get(path)
+        resp.raise_for_status()
+        return resp.json()
+
+    async def _try_get_json(self, *paths: str) -> Any:
+        for path in paths:
+            try:
+                resp = await self._http.get(path)
+                if resp.status_code == 200:
+                    return resp.json()
+            except Exception as exc:
+                logger.debug("OPNsense optional endpoint %s failed: %s", path, exc)
+        return None
+
+    async def poll_all(self) -> list[DeviceSnapshot]:
+        if not self._config.enabled:
+            return []
+
+        sys_time = await self._try_get_json("/api/diagnostics/system/systemTime") or {}
+        sys_res = await self._try_get_json("/api/diagnostics/system/systemResources") or {}
+        fw_info = await self._try_get_json("/api/core/firmware/info", "/api/core/firmware/status") or {}
+        if_stats_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceStatistics") or {}
+        if_cfg_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceConfig") or {}
+        arp_raw = await self._try_get_json(
+            "/api/diagnostics/interface/getArp",
+            "/api/diagnostics/interface/get_arp",
+        ) or []
+        dhcp_raw = await self._try_get_json(
+            "/api/dhcpv4/leases/searchLease",
+            "/api/kea/leases4/search",
+        ) or {}
+        gw_status_raw = await self._try_get_json("/api/routes/gateway/status") or {}
+
+        # System telemetry
+        uptime_seconds = _parse_opnsense_uptime(sys_time.get("uptime"))
+        loadavg_raw = str(sys_time.get("loadavg", "0, 0, 0"))
+        load_parts = [_parse_float(x) for x in loadavg_raw.split(",")[:3]]
+        while len(load_parts) < 3:
+            load_parts.append(0.0)
+
+        mem_info = sys_res.get("memory", {}) if isinstance(sys_res, dict) else {}
+        mem_total = _parse_int(mem_info.get("total"))
+        mem_used = _parse_int(mem_info.get("used"))
+        mem_pct = (mem_used / mem_total * 100.0) if mem_total > 0 else _parse_float(mem_info.get("used_frmt"))
+
+        cpu_pct = 0.0
+        if isinstance(sys_res, dict) and "cpu" in sys_res:
+            cpu_val = sys_res["cpu"]
+            if isinstance(cpu_val, dict):
+                cpu_pct = _parse_float(cpu_val.get("used") or cpu_val.get("total"))
+            else:
+                cpu_pct = _parse_float(cpu_val)
+
+        firmware_version = (
+            str(fw_info.get("product_version") or fw_info.get("os_version") or "OPNsense")
+            if isinstance(fw_info, dict)
+            else "OPNsense"
+        )
+
+        # Build DHCP hostname lookup by MAC
+        dhcp_hostnames: dict[str, str] = {}
+        dhcp_rows = dhcp_raw.get("rows", []) if isinstance(dhcp_raw, dict) else []
+        for row in dhcp_rows:
+            if not isinstance(row, dict):
+                continue
+            raw_mac = row.get("mac") or row.get("hwaddr")
+            hostname = str(row.get("hostname") or "").strip()
+            if raw_mac and hostname:
+                try:
+                    dhcp_hostnames[normalize_mac(str(raw_mac))] = hostname
+                except ValueError:
+                    pass
+
+        # Parse interfaces
+        interfaces: list[InterfaceInfo] = []
+        stats_map = if_stats_raw.get("statistics", if_stats_raw) if isinstance(if_stats_raw, dict) else {}
+        if isinstance(if_cfg_raw, dict) and if_cfg_raw:
+            for if_name, cfg in if_cfg_raw.items():
+                if not isinstance(cfg, dict) or if_name.startswith(("lo", "pflog", "enc")):
+                    continue
+                raw_mac = cfg.get("macaddr") or cfg.get("mac")
+                if not raw_mac:
+                    continue
+                try:
+                    iface_mac = normalize_mac(str(raw_mac))
+                except ValueError:
+                    continue
+
+                ip_addr = ""
+                netmask = "255.255.255.0"
+                ipv4_list = cfg.get("ipv4") or []
+                if isinstance(ipv4_list, list) and ipv4_list:
+                    first_v4 = ipv4_list[0]
+                    if isinstance(first_v4, dict):
+                        ip_addr = str(first_v4.get("ipaddr") or "")
+                        subnetbits = _parse_int(first_v4.get("subnetbits"), 24)
+                        netmask = _cidr_to_netmask(subnetbits)
+                elif isinstance(cfg.get("ipaddr"), str):
+                    ip_addr = cfg["ipaddr"]
+
+                st = self._find_interface_stat(stats_map, if_name, cfg.get("device"))
+                status_str = str(cfg.get("status") or "up").lower()
+                is_up = status_str not in ("down", "no carrier", "inactive")
+
+                desc = str(cfg.get("description") or if_name).lower()
+                # Skip unassigned interfaces (e.g. unused vmx3..vmx7 with no IP and no description)
+                if not ip_addr and not cfg.get("description") and not is_up:
+                    continue
+
+                is_wan = (
+                    if_name.lower() == self._config.wan_interface.lower()
+                    or desc == self._config.wan_interface.lower()
+                )
+                is_wan2 = bool(
+                    self._config.wan2_interface
+                    and (
+                        if_name.lower() == self._config.wan2_interface.lower()
+                        or desc == self._config.wan2_interface.lower()
+                    )
+                )
+
+                rx_bytes = _parse_int(st.get("received-bytes") or st.get("bytes received"))
+                tx_bytes = _parse_int(st.get("sent-bytes") or st.get("bytes transmitted"))
+                rx_packets = _parse_int(st.get("received-packets") or st.get("packets received"))
+                tx_packets = _parse_int(st.get("sent-packets") or st.get("packets transmitted"))
+
+                now_mono = time.monotonic()
+                rx_bytes_r = 0.0
+                tx_bytes_r = 0.0
+                rx_packets_r = 0.0
+                tx_packets_r = 0.0
+                prev = self._prev_if_counters.get(if_name)
+                if prev is not None:
+                    dt = now_mono - prev[0]
+                    if dt > 0.05:
+                        rx_bytes_r = max(0.0, (rx_bytes - prev[1]) / dt)
+                        tx_bytes_r = max(0.0, (tx_bytes - prev[2]) / dt)
+                        rx_packets_r = max(0.0, (rx_packets - prev[3]) / dt)
+                        tx_packets_r = max(0.0, (tx_packets - prev[4]) / dt)
+                self._prev_if_counters[if_name] = (now_mono, rx_bytes, tx_bytes, rx_packets, tx_packets)
+
+                interfaces.append(
+                    InterfaceInfo(
+                        name=str(cfg.get("description") or if_name),
+                        mac=iface_mac,
+                        ip=ip_addr,
+                        netmask=netmask,
+                        up=is_up,
+                        speed_mbps=_parse_speed_mbps(cfg.get("media"), cfg.get("device") or if_name),
+                        full_duplex="half" not in str(cfg.get("media") or "").lower(),
+                        is_wan=is_wan,
+                        is_wan2=is_wan2,
+                        rx_bytes=rx_bytes,
+                        tx_bytes=tx_bytes,
+                        rx_packets=rx_packets,
+                        tx_packets=tx_packets,
+                        rx_errors=_parse_int(st.get("received-errors") or st.get("input errors")),
+                        tx_errors=_parse_int(st.get("sent-errors") or st.get("output errors")),
+                        rx_dropped=_parse_int(st.get("dropped-packets")),
+                        rx_bytes_r=rx_bytes_r,
+                        tx_bytes_r=tx_bytes_r,
+                        rx_packets_r=rx_packets_r,
+                        tx_packets_r=tx_packets_r,
+                    )
+                )
+
+        # Parse ARP table
+        arp_table: list[ArpEntry] = []
+        arp_entries = arp_raw if isinstance(arp_raw, list) else arp_raw.get("rows", []) if isinstance(arp_raw, dict) else []
+        self._last_arp_by_mac.clear()
+        for entry in arp_entries:
+            if not isinstance(entry, dict):
+                continue
+            raw_mac = entry.get("mac")
+            ip_val = str(entry.get("ip") or "").strip()
+            if not raw_mac or not ip_val:
+                continue
+            try:
+                norm_mac = normalize_mac(str(raw_mac))
+            except ValueError:
+                continue
+            hostname = str(entry.get("hostname") or "").strip() or dhcp_hostnames.get(norm_mac, "")
+            self._last_arp_by_mac[norm_mac] = ip_val
+            arp_table.append(
+                ArpEntry(
+                    mac=norm_mac,
+                    ip=ip_val,
+                    interface=str(entry.get("intf_description") or entry.get("intf") or ""),
+                    hostname=hostname,
+                )
+            )
+
+        # Determine primary MAC and IP for UniFi device identity
+        primary_mac = self._config.mac
+        if not primary_mac:
+            wan = next((i for i in interfaces if i.is_wan), None)
+            lan = next((i for i in interfaces if not i.is_wan), None)
+            chosen = lan or wan
+            if chosen is None:
+                raise RuntimeError("OPNsense returned no interfaces with MAC addresses; set 'opnsense.mac' in config")
+            primary_mac = chosen.mac
+
+        parsed_url = urlparse(self._base_url)
+        mgmt_ip = parsed_url.hostname or ""
+        lan_iface = next((i for i in interfaces if not i.is_wan and i.ip), None)
+        if lan_iface and not mgmt_ip:
+            mgmt_ip = lan_iface.ip
+
+        # Parse OPNsense dpinger gateway latency & packet loss for Dual-WAN UniFi Gateway graphs
+        gateway_health, gateway_health_wan2 = self._parse_dual_wan_health(
+            gw_status_raw,
+            wan1_name=self._config.wan_interface,
+            wan2_name=self._config.wan2_interface,
+        )
+
+        snapshot = DeviceSnapshot(
+            vendor=self.vendor_name,
+            device_id=f"opnsense:{primary_mac}",
+            mac=primary_mac,
+            name=self._config.name,
+            ip=mgmt_ip,
+            role=DeviceRole.GATEWAY,
+            unifi_model=self._config.unifi_model,
+            firmware_version=firmware_version,
+            uptime_seconds=uptime_seconds,
+            netmask=lan_iface.netmask if lan_iface else "255.255.255.0",
+            gateway_ip=gateway_health.gateway_ip if gateway_health else "",
+            sys_stats=SystemStats(
+                cpu_pct=cpu_pct,
+                mem_pct=mem_pct,
+                mem_total_bytes=mem_total,
+                mem_used_bytes=mem_used,
+                loadavg_1=load_parts[0],
+                loadavg_5=load_parts[1],
+                loadavg_15=load_parts[2],
+            ),
+            interfaces=interfaces,
+            arp_table=arp_table,
+            gateway_health=gateway_health,
+            gateway_health_wan2=gateway_health_wan2,
+        )
+        return [snapshot]
+
+    @staticmethod
+    def _to_gateway_health(item: dict[str, Any]) -> GatewayHealth:
+        delay_str = str(item.get("delay") or "0").replace("ms", "").strip()
+        loss_str = str(item.get("loss") or "0").replace("%", "").strip()
+        status_raw = str(item.get("status") or "online").lower()
+        status = (
+            "offline"
+            if "down" in status_raw
+            else ("degraded" if "loss" in status_raw or "delay" in status_raw else "online")
+        )
+        return GatewayHealth(
+            latency_ms=_parse_float(delay_str),
+            loss_pct=_parse_float(loss_str),
+            gateway_ip=str(item.get("address") or ""),
+            status=status,
+        )
+
+    @classmethod
+    def _parse_dual_wan_health(
+        cls,
+        gw_status_raw: Any,
+        *,
+        wan1_name: str,
+        wan2_name: str | None,
+    ) -> tuple[GatewayHealth | None, GatewayHealth | None]:
+        items = [g for g in (gw_status_raw.get("items", []) if isinstance(gw_status_raw, dict) else []) if isinstance(g, dict)]
+        if not items:
+            return None, None
+
+        wan1_item = next(
+            (g for g in items if wan1_name.lower() in str(g.get("name") or "").lower()),
+            items[0],
+        )
+        wan1_health = cls._to_gateway_health(wan1_item)
+
+        wan2_health: GatewayHealth | None = None
+        if wan2_name:
+            wan2_item = next(
+                (g for g in items if wan2_name.lower() in str(g.get("name") or "").lower()),
+                next((g for g in items if g is not wan1_item), None),
+            )
+            if wan2_item is not None:
+                wan2_health = cls._to_gateway_health(wan2_item)
+        return wan1_health, wan2_health
+
+    @staticmethod
+    def _find_interface_stat(stats_map: Any, if_name: str, device_name: Any) -> dict[str, Any]:
+        if not isinstance(stats_map, dict):
+            return {}
+        for key, val in stats_map.items():
+            if not isinstance(val, dict):
+                continue
+            k_low = str(key).lower()
+            if (
+                k_low == if_name.lower()
+                or (device_name and str(device_name).lower() in k_low)
+                or str(val.get("name") or "").lower() == str(device_name or if_name).lower()
+            ):
+                return val
+        return {}
+
+    async def reboot_device(self, device: DeviceSnapshot) -> bool:
+        logger.warning("Executing real reboot on OPNsense gateway %s", self._config.name)
+        resp = await self._http.post("/api/core/firmware/reboot", json={})
+        resp.raise_for_status()
+        return True
+
+    async def block_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        target = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        if not target:
+            logger.warning("Cannot block %s on OPNsense: IP not found in ARP table", client_mac)
+            return False
+        alias = self._config.block_alias
+        resp = await self._http.post(f"/api/firewall/alias_util/add/{alias}", json={"address": target})
+        resp.raise_for_status()
+        await self._http.post("/api/firewall/filter/apply", json={})
+        logger.info("Blocked %s (%s) via OPNsense alias '%s'", client_mac, target, alias)
+        return True
+
+    async def unblock_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        target = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        if not target:
+            logger.warning("Cannot unblock %s on OPNsense: IP not found in ARP table", client_mac)
+            return False
+        alias = self._config.block_alias
+        resp = await self._http.post(f"/api/firewall/alias_util/delete/{alias}", json={"address": target})
+        resp.raise_for_status()
+        await self._http.post("/api/firewall/filter/apply", json={})
+        logger.info("Unblocked %s (%s) via OPNsense alias '%s'", client_mac, target, alias)
+        return True
+
+    async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:
+        await self._http.post("/api/core/firmware/check", json={})
+        status = await self._try_get_json("/api/core/firmware/status") or {}
+        st_val = str(status.get("status") or "").lower()
+        available = st_val in ("update", "upgrade")
+        latest = str(status.get("upgrade_major_version") or status.get("product_version") or "")
+        return UpdateStatus(
+            available=available,
+            current_version=device.firmware_version,
+            latest_version=latest,
+        )
+
+    async def start_update(self, device: DeviceSnapshot) -> bool:
+        logger.warning("Executing real OPNsense firmware update on %s", self._config.name)
+        resp = await self._http.post("/api/core/firmware/update", json={})
+        resp.raise_for_status()
+        return True

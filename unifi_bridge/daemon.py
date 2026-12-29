@@ -1,0 +1,417 @@
+"""Async multi-vendor bridge daemon coordinating vendor polling and UniFi Inform loops."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from unifi_bridge.adapters.base import DeviceSnapshot, VendorAdapter
+from unifi_bridge.adapters.fritzbox import FritzboxAdapter
+from unifi_bridge.adapters.mikrotik import MikrotikAdapter
+from unifi_bridge.adapters.omada import OmadaAdapter
+from unifi_bridge.adapters.opnsense import OpnsenseAdapter
+from unifi_bridge.config import BridgeConfig, normalize_mac, save_runtime_config
+from unifi_bridge.db import Database
+from unifi_bridge.protocol.client import ControllerCommand, UnifiInformClient
+from unifi_bridge.protocol.state import StateStore
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ManagedAdapter:
+    name: str
+    adapter: VendorAdapter
+    poll_interval: int
+
+
+class BridgeDaemon:
+    """Runs concurrent polling + UniFi Inform loops for all configured vendor adapters."""
+
+    def __init__(self, config: BridgeConfig, database: Database | None = None) -> None:
+        self.config = config
+        self.database = database
+        self.state_store = StateStore(config.state_file)
+        self.inform_client = UnifiInformClient(config.unifi, self.state_store)
+        self._adapters: list[ManagedAdapter] = []
+        self._snapshots: dict[str, DeviceSnapshot] = {}
+        self._owner_by_mac: dict[str, VendorAdapter] = {}
+        self._adapter_errors: dict[str, str] = {}
+        self._stop_event = asyncio.Event()
+        self._sync_event = asyncio.Event()
+        self._tasks: list[asyncio.Task[None]] = []
+        self._reload_lock = asyncio.Lock()
+        self._build_adapters()
+
+    async def _log_db_event(
+        self,
+        event_type: str,
+        message: str,
+        *,
+        level: str = "INFO",
+        vendor: str = "system",
+        device_mac: str = "",
+    ) -> None:
+        if self.database is None:
+            return
+        try:
+            await self.database.log_event(
+                event_type, message, level=level, vendor=vendor, device_mac=device_mac
+            )
+        except Exception as exc:
+            logger.debug("Failed to write audit event to DB: %s", exc)
+
+    def is_device_enabled(self, mac: str) -> bool:
+        return mac.lower() not in self.config.disabled_macs
+
+    async def set_device_enabled(self, mac: str, enabled: bool) -> bool:
+        norm = normalize_mac(mac)
+        disabled = set(self.config.disabled_macs)
+        if enabled:
+            disabled.discard(norm)
+        else:
+            disabled.add(norm)
+        self.config = self.config.model_copy(update={"disabled_macs": sorted(disabled)})
+        save_runtime_config(self.config)
+        if self.database is not None:
+            await self.database.save_config(self.config)
+            snap = self._snapshots.get(norm)
+            if snap is not None:
+                await self.database.upsert_snapshot(snap, communicating=enabled)
+        await self._log_db_event(
+            "device_toggle",
+            f"UniFi communication {'enabled' if enabled else 'paused'} for {norm}",
+            vendor=self._snapshots[norm].vendor if norm in self._snapshots else "system",
+            device_mac=norm,
+        )
+        if enabled and norm in self._snapshots and norm in self._owner_by_mac:
+            await self._inform_device(self._snapshots[norm], self._owner_by_mac[norm])
+        return enabled
+
+    async def reload_config(self, new_config: BridgeConfig) -> None:
+        """Persist and hot-reload adapters and UniFi Inform client without restarting the container."""
+        async with self._reload_lock:
+            save_runtime_config(new_config)
+            if self.database is not None:
+                await self.database.save_config(new_config)
+            # Stop current loops and close existing HTTP clients
+            self._stop_event.set()
+            for task in self._tasks:
+                task.cancel()
+            if self._tasks:
+                await asyncio.gather(*self._tasks, return_exceptions=True)
+            self._tasks.clear()
+            for managed in self._adapters:
+                await managed.adapter.close()
+            await self.inform_client.close()
+
+            # Rebuild with new config
+            self.config = new_config
+            self.state_store = StateStore(new_config.state_file)
+            self.inform_client = UnifiInformClient(new_config.unifi, self.state_store)
+            self._adapters.clear()
+            self._snapshots.clear()
+            self._owner_by_mac.clear()
+            self._adapter_errors.clear()
+            self._stop_event = asyncio.Event()
+            self._build_adapters()
+            await self.start()
+            await self._log_db_event(
+                "config_reloaded",
+                f"Configuration saved and hot-reloaded ({len(self._adapters)} adapter(s))",
+            )
+            logger.info("UniFi Bridge hot-reloaded configuration successfully")
+
+    def _build_adapters(self) -> None:
+        if self.config.opnsense and self.config.opnsense.enabled:
+            self._adapters.append(
+                ManagedAdapter(
+                    name=f"opnsense:{self.config.opnsense.name}",
+                    adapter=OpnsenseAdapter(self.config.opnsense),
+                    poll_interval=self.config.opnsense.poll_interval_seconds,
+                )
+            )
+        if self.config.omada and self.config.omada.enabled:
+            self._adapters.append(
+                ManagedAdapter(
+                    name=f"omada:{self.config.omada.name}",
+                    adapter=OmadaAdapter(self.config.omada),
+                    poll_interval=self.config.omada.poll_interval_seconds,
+                )
+            )
+        for mt_cfg in self.config.mikrotik:
+            self._adapters.append(
+                ManagedAdapter(
+                    name=f"mikrotik:{mt_cfg.name}",
+                    adapter=MikrotikAdapter(mt_cfg),
+                    poll_interval=mt_cfg.poll_interval_seconds,
+                )
+            )
+        for fb_cfg in self.config.fritzbox:
+            self._adapters.append(
+                ManagedAdapter(
+                    name=f"fritzbox:{fb_cfg.name}",
+                    adapter=FritzboxAdapter(fb_cfg),
+                    poll_interval=fb_cfg.poll_interval_seconds,
+                )
+            )
+
+    async def start(self) -> None:
+        if self.database is not None:
+            try:
+                db_states = await self.database.load_all_states()
+                for mac, st in db_states.items():
+                    self.state_store._devices[mac] = st
+            except Exception as exc:
+                logger.warning("Could not hydrate adoption states from DB: %s", exc)
+        if not self._adapters:
+            logger.warning("No vendor adapters enabled in configuration")
+        for managed in self._adapters:
+            task = asyncio.create_task(self._adapter_loop(managed), name=managed.name)
+            self._tasks.append(task)
+        await self._log_db_event(
+            "daemon_started",
+            f"UniFi Bridge started with {len(self._adapters)} adapter(s) targeting {self.config.unifi.inform_url}",
+        )
+        logger.info(
+            "UniFi Bridge started with %d adapter(s) targeting %s",
+            len(self._adapters),
+            self.config.unifi.inform_url,
+        )
+
+    async def stop(self) -> None:
+        self._stop_event.set()
+        self._sync_event.set()
+        for task in self._tasks:
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()
+        for managed in self._adapters:
+            await managed.adapter.close()
+        await self.inform_client.close()
+        logger.info("UniFi Bridge stopped cleanly")
+
+    async def trigger_sync(self) -> int:
+        """Immediately poll all adapters and send UniFi Inform packets."""
+        total = 0
+        for managed in self._adapters:
+            total += await self._sync_adapter_once(managed)
+        return total
+
+    async def _adapter_loop(self, managed: ManagedAdapter) -> None:
+        while not self._stop_event.is_set():
+            try:
+                await self._sync_adapter_once(managed)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error("Adapter %s cycle failed: %s", managed.name, exc, exc_info=True)
+
+            try:
+                await asyncio.wait_for(self._stop_event.wait(), timeout=managed.poll_interval)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _sync_adapter_once(self, managed: ManagedAdapter) -> int:
+        try:
+            snapshots = await managed.adapter.poll_all()
+            self._adapter_errors.pop(managed.name, None)
+        except Exception as exc:
+            self._adapter_errors[managed.name] = str(exc)
+            raise
+        for snap in snapshots:
+            self._snapshots[snap.mac] = snap
+            self._owner_by_mac[snap.mac] = managed.adapter
+            enabled = self.is_device_enabled(snap.mac)
+            if self.database is not None:
+                try:
+                    await self.database.upsert_snapshot(snap, communicating=enabled)
+                except Exception as exc:
+                    logger.debug("DB upsert_snapshot failed for %s: %s", snap.mac, exc)
+            if enabled:
+                await self._inform_device(snap, managed.adapter)
+        return len(snapshots)
+
+    async def _inform_device(self, snapshot: DeviceSnapshot, adapter: VendorAdapter) -> None:
+        try:
+            commands = await self.inform_client.send_inform(snapshot)
+        except Exception as exc:
+            logger.error("UniFi Inform failed for %s (%s): %s", snapshot.name, snapshot.mac, exc)
+            await self._log_db_event(
+                "inform_error",
+                f"Inform failed for {snapshot.name}: {exc}",
+                level="ERROR",
+                vendor=snapshot.vendor,
+                device_mac=snapshot.mac,
+            )
+            return
+        finally:
+            if self.database is not None:
+                st = self.state_store.all_states().get(snapshot.mac)
+                if st is not None:
+                    try:
+                        await self.database.upsert_state(st)
+                    except Exception as exc:
+                        logger.debug("DB upsert_state failed for %s: %s", snapshot.mac, exc)
+
+        for cmd in commands:
+            await self._dispatch_command(cmd, snapshot, adapter)
+
+    async def _dispatch_command(
+        self,
+        cmd: ControllerCommand,
+        snapshot: DeviceSnapshot,
+        adapter: VendorAdapter,
+    ) -> None:
+        if cmd.cmd_type == "noop":
+            return
+
+        if cmd.cmd_type == "setparam":
+            # Immediately follow up with a fresh inform using the newly adopted authkey & cfgversion
+            logger.info(
+                "Received setparam for %s (%s); sending confirmation inform",
+                snapshot.name,
+                snapshot.mac,
+            )
+            try:
+                await self.inform_client.send_inform(snapshot)
+            except Exception as exc:
+                logger.error("Post-setparam confirmation inform failed for %s: %s", snapshot.mac, exc)
+            return
+
+        if cmd.cmd_type == "reboot":
+            await adapter.reboot_device(snapshot)
+            await self._log_db_event(
+                "device_reboot",
+                f"Reboot ausgelöst für {snapshot.name} ({snapshot.mac})",
+                vendor=snapshot.vendor,
+                device_mac=snapshot.mac,
+            )
+            return
+
+        if cmd.cmd_type in ("upgrade", "upgrade-external"):
+            if not self.config.unifi.allow_unifi_updates:
+                logger.warning(
+                    "Ignored UniFi upgrade command for %s (%s): allow_unifi_updates is disabled",
+                    snapshot.name,
+                    snapshot.mac,
+                )
+                await self._log_db_event(
+                    "upgrade_blocked",
+                    f"UniFi-Update-Befehl für {snapshot.name} blockiert (allow_unifi_updates=false)",
+                    level="WARNING",
+                    vendor=snapshot.vendor,
+                    device_mac=snapshot.mac,
+                )
+                return
+            logger.warning(
+                "Intercepted UniFi upgrade for %s (%s); triggering native %s firmware update",
+                snapshot.name,
+                snapshot.mac,
+                snapshot.vendor,
+            )
+            ok = await adapter.start_update(snapshot)
+            await self._log_db_event(
+                "firmware_update",
+                f"Natives {snapshot.vendor}-Update über UniFi gestartet für {snapshot.name} (ok={ok})",
+                level="INFO" if ok else "ERROR",
+                vendor=snapshot.vendor,
+                device_mac=snapshot.mac,
+            )
+            return
+
+        if cmd.cmd_type == "kick-sta":
+            sta_mac = str(cmd.params.get("mac") or "")
+            if sta_mac:
+                await adapter.kick_client(snapshot, sta_mac)
+            return
+
+        if cmd.cmd_type == "block-sta":
+            sta_mac = str(cmd.params.get("mac") or "")
+            sta_ip = cmd.params.get("ip")
+            if sta_mac:
+                await adapter.block_client(snapshot, sta_mac, str(sta_ip) if sta_ip else None)
+            return
+
+        if cmd.cmd_type == "unblock-sta":
+            sta_mac = str(cmd.params.get("mac") or "")
+            sta_ip = cmd.params.get("ip")
+            if sta_mac:
+                await adapter.unblock_client(snapshot, sta_mac, str(sta_ip) if sta_ip else None)
+            return
+
+        logger.info("Unhandled UniFi controller command '%s' for %s", cmd.cmd_type, snapshot.mac)
+
+    def get_status(self) -> dict[str, Any]:
+        states = self.state_store.all_states()
+        devices = []
+        adopted_count = 0
+        communicating_count = 0
+        for mac, snap in self._snapshots.items():
+            st = states.get(mac)
+            is_adopted = bool(st and st.adopted)
+            is_enabled = self.is_device_enabled(mac)
+            if is_adopted:
+                adopted_count += 1
+            if is_enabled:
+                communicating_count += 1
+            sta_count = sum(len(v.stations) for v in snap.vaps)
+            wan_iface = next((i for i in snap.interfaces if i.is_wan), None)
+            devices.append(
+                {
+                    "vendor": snap.vendor,
+                    "name": snap.name,
+                    "mac": snap.mac,
+                    "ip": snap.ip,
+                    "role": snap.role.value,
+                    "unifi_model": snap.unifi_model,
+                    "firmware": snap.firmware_version,
+                    "uptime_seconds": snap.uptime_seconds,
+                    "communicating": is_enabled,
+                    "adopted": is_adopted,
+                    "cfgversion": st.cfgversion if st else "?",
+                    "last_inform_ok": st.last_inform_ok if st else False,
+                    "last_inform_ts": st.last_inform_ts if st else 0.0,
+                    "last_error": st.last_error if st else "",
+                    "ports": len(snap.ports),
+                    "wireless_clients": sta_count,
+                    "arp_entries": len(snap.arp_table),
+                    "cpu_pct": round(snap.sys_stats.cpu_pct, 1),
+                    "mem_pct": round(snap.sys_stats.mem_pct, 1),
+                    "wan_rx_mbps": round((wan_iface.rx_bytes_r * 8) / 1_000_000, 2) if wan_iface else None,
+                    "wan_tx_mbps": round((wan_iface.tx_bytes_r * 8) / 1_000_000, 2) if wan_iface else None,
+                    "wan_latency_ms": round(snap.gateway_health.latency_ms, 1) if snap.gateway_health else None,
+                    "sfp_modules": [
+                        {
+                            "port": p.name,
+                            "media": p.media,
+                            "vendor": p.sfp.vendor,
+                            "part": p.sfp.part_number,
+                            "serial": p.sfp.serial,
+                            "rx_dbm": p.sfp.rx_power_dbm,
+                            "tx_dbm": p.sfp.tx_power_dbm,
+                            "temp_c": p.sfp.temperature_c,
+                        }
+                        for p in snap.ports
+                        if p.sfp and p.sfp.present
+                    ],
+                }
+            )
+        return {
+            "status": "ok",
+            "inform_url": self.config.unifi.inform_url,
+            "adapters_configured": len(self._adapters),
+            "adapter_errors": dict(self._adapter_errors),
+            "database": {
+                "enabled": self.database is not None,
+                "connected": bool(self.database and self.database.connected),
+                "backend": self.database.backend if self.database else "file",
+            },
+            "devices_total": len(devices),
+            "devices_communicating": communicating_count,
+            "devices_adopted": adopted_count,
+            "devices": devices,
+        }

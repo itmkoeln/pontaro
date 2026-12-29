@@ -1,0 +1,221 @@
+"""Normalized multi-vendor device telemetry models and adapter interface."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class DeviceRole(str, Enum):
+    GATEWAY = "gateway"
+    SWITCH = "switch"
+    AP = "ap"
+
+
+@dataclass
+class SystemStats:
+    cpu_pct: float = 0.0
+    mem_pct: float = 0.0
+    mem_total_bytes: int = 0
+    mem_used_bytes: int = 0
+    loadavg_1: float = 0.0
+    loadavg_5: float = 0.0
+    loadavg_15: float = 0.0
+    temperature_c: float | None = None
+
+
+@dataclass
+class UpdateStatus:
+    available: bool = False
+    current_version: str = ""
+    latest_version: str = ""
+    upgrading: bool = False
+
+
+@dataclass
+class GatewayHealth:
+    latency_ms: float = 0.0
+    loss_pct: float = 0.0
+    gateway_ip: str = ""
+    status: str = "online"
+
+
+@dataclass
+class InterfaceInfo:
+    name: str
+    mac: str
+    ip: str = ""
+    netmask: str = ""
+    up: bool = True
+    speed_mbps: int = 1000
+    full_duplex: bool = True
+    is_wan: bool = False
+    is_wan2: bool = False
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    rx_packets: int = 0
+    tx_packets: int = 0
+    rx_errors: int = 0
+    tx_errors: int = 0
+    rx_dropped: int = 0
+    tx_dropped: int = 0
+    rx_bytes_r: float = 0.0
+    tx_bytes_r: float = 0.0
+    rx_packets_r: float = 0.0
+    tx_packets_r: float = 0.0
+
+
+@dataclass
+class SfpInfo:
+    present: bool = True
+    vendor: str = ""
+    part_number: str = ""
+    serial: str = ""
+    compliance: str = ""
+    wavelength_nm: float | None = None
+    temperature_c: float | None = None
+    voltage_v: float | None = None
+    rx_power_dbm: float | None = None
+    tx_power_dbm: float | None = None
+    tx_bias_ma: float | None = None
+    rx_fault: bool = False
+    tx_fault: bool = False
+
+
+@dataclass
+class PortInfo:
+    port_idx: int
+    name: str
+    up: bool = False
+    enable: bool = True
+    speed_mbps: int = 0
+    full_duplex: bool = True
+    media: str = "GE"
+    is_uplink: bool = False
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    rx_packets: int = 0
+    tx_packets: int = 0
+    rx_errors: int = 0
+    tx_errors: int = 0
+    poe_capable: bool = False
+    poe_enable: bool = False
+    poe_power_w: float = 0.0
+    poe_voltage_v: float = 0.0
+    poe_current_ma: float = 0.0
+    pvid: int | None = None
+    tagged_vlans: list[int] = field(default_factory=list)
+    port_profile: str = ""
+    sfp: SfpInfo | None = None
+    mac_table: list[dict[str, object]] = field(default_factory=list)
+
+
+@dataclass
+class StationInfo:
+    mac: str
+    ip: str = ""
+    hostname: str = ""
+    signal_dbm: int = -60
+    noise_dbm: int = -95
+    rssi: int = 35
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    rx_packets: int = 0
+    tx_packets: int = 0
+    rx_rate_kbps: int = 0
+    tx_rate_kbps: int = 0
+    uptime: int = 0
+    idletime: int = 0
+    vlan: int | None = None
+    authorized: bool = True
+
+
+@dataclass
+class VapInfo:
+    essid: str
+    bssid: str
+    radio: str = "na"  # "ng" (2.4GHz), "na" (5GHz), "6e" (6GHz)
+    channel: int = 36
+    tx_power_dbm: int = 20
+    is_guest: bool = False
+    up: bool = True
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    rx_packets: int = 0
+    tx_packets: int = 0
+    stations: list[StationInfo] = field(default_factory=list)
+
+
+@dataclass
+class ArpEntry:
+    mac: str
+    ip: str
+    interface: str = ""
+    hostname: str = ""
+
+
+@dataclass
+class DeviceSnapshot:
+    vendor: str  # "opnsense" | "omada" | "mikrotik"
+    device_id: str  # Stable vendor-internal ID
+    mac: str  # Lowercase colon-separated MAC used for UniFi Inform
+    name: str
+    ip: str
+    role: DeviceRole
+    unifi_model: str
+    firmware_version: str
+    uptime_seconds: int = 0
+    netmask: str = "255.255.255.0"
+    gateway_ip: str = ""
+    serial: str = ""
+    sys_stats: SystemStats = field(default_factory=SystemStats)
+    interfaces: list[InterfaceInfo] = field(default_factory=list)
+    ports: list[PortInfo] = field(default_factory=list)
+    vaps: list[VapInfo] = field(default_factory=list)
+    arp_table: list[ArpEntry] = field(default_factory=list)
+    gateway_health: GatewayHealth | None = None
+    gateway_health_wan2: GatewayHealth | None = None
+    update_status: UpdateStatus | None = None
+
+
+class VendorAdapter(ABC):
+    """Abstract base class for real vendor API adapters."""
+
+    vendor_name: str
+
+    @abstractmethod
+    async def close(self) -> None:
+        """Close underlying network connections."""
+
+    @abstractmethod
+    async def poll_all(self) -> list[DeviceSnapshot]:
+        """Poll live telemetry for all managed devices from this vendor."""
+
+    @abstractmethod
+    async def reboot_device(self, device: DeviceSnapshot) -> bool:
+        """Trigger a real reboot on the target device."""
+
+    async def kick_client(self, device: DeviceSnapshot, client_mac: str) -> bool:
+        """Disconnect/reconnect a client if supported by the vendor."""
+        return False
+
+    async def block_client(self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None) -> bool:
+        """Block a client on the vendor device/controller if supported."""
+        return False
+
+    async def unblock_client(self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None) -> bool:
+        """Unblock a previously blocked client if supported."""
+        return False
+
+    async def set_port_poe(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        """Toggle PoE output on a switch port if supported."""
+        return False
+
+    async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:
+        """Check whether a signed native firmware update is available on the vendor device."""
+        return UpdateStatus(available=False, current_version=device.firmware_version)
+
+    async def start_update(self, device: DeviceSnapshot) -> bool:
+        """Trigger the native, signed firmware upgrade on the vendor device (never flashes Ubiquiti .bin)."""
+        return False

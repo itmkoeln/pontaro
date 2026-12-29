@@ -1,0 +1,82 @@
+# UniFi Bridge Konfiguration
+# Umgebungsvariablen können via ${VAR} oder ${VAR:-default} referenziert werden.
+
+log_level: INFO
+state_file: /data/state.json
+
+unifi:
+  # Inform-URL deines UniFi Network Controllers (Standard-Port 8080)
+  inform_url: "http://192.168.1.10:8080/inform"
+  verify_ssl: false
+  # "gcm" (empfohlen für aktuelle UniFi Controller v7/v8/v9) oder "cbc" (Legacy)
+  cipher: gcm
+  compress: true
+  inform_interval_seconds: 15
+  request_timeout_seconds: 10.0
+
+api:
+  enabled: true
+  host: "0.0.0.0"
+  port: 8090
+
+# OPNsense Gateway / Firewall (REST API)
+opnsense:
+  enabled: true
+  name: "OPNsense-GW"
+  url: "https://192.168.1.1"
+  api_key: "${OPNSENSE_API_KEY}"
+  api_secret: "${OPNSENSE_API_SECRET}"
+  verify_ssl: false
+  poll_interval_seconds: 15
+  # Optional: Feste MAC-Adresse für die UniFi-Adoption (sonst automatisch aus WAN/LAN)
+  # mac: "00:11:22:33:44:55"
+  unifi_model: "UXGPRO"
+  wan_interface: "wan"
+  wan2_interface: "opt1"
+  # Firewall-Alias in OPNsense für "Block Client" aus UniFi heraus
+  block_alias: "unifi_bridge_blocked"
+
+# TP-Link Omada SDN Controller (OpenAPI v1 oder Web-API)
+omada:
+  enabled: true
+  name: "Omada-SDN"
+  url: "https://192.168.1.20:8043"
+  omadac_id: "${OMADA_ID}"
+  site_id: "${OMADA_SITE_ID}"
+  # "openapi" (empfohlen, OAuth2 client_credentials) oder "webapi" (Username/Passwort)
+  auth_mode: "openapi"
+  client_id: "${OMADA_CLIENT_ID}"
+  client_secret: "${OMADA_CLIENT_SECRET}"
+  # Nur für auth_mode: webapi nötig:
+  # username: "${OMADA_USERNAME}"
+  # password: "${OMADA_PASSWORD}"
+  verify_ssl: false
+  poll_interval_seconds: 15
+  ap_model: "U6-Pro"
+  switch_model: "US24P250"
+  gateway_model: "UGW3"
+  # Optional: Nur bestimmte MACs brücken oder ausschließen
+  include_macs: []
+  exclude_macs: []
+
+# MikroTik RouterOS v7+ Geräte (REST API unter /rest/...)
+mikrotik:
+  - name: "MikroTik-Core-Switch"
+    url: "https://192.168.1.2"
+    username: "${MIKROTIK_USER:-admin}"
+    password: "${MIKROTIK_PASS}"
+    verify_ssl: false
+    # "auto", "switch", "ap" oder "gateway"
+    role: "switch"
+    # unifi_model: "US24P250"
+    poll_interval_seconds: 15
+    block_address_list: "unifi_bridge_blocked"
+
+  # Beispiel für weiteres MikroTik-Gerät (z. B. AP / Router):
+  # - name: "MikroTik-AP-Buero"
+  #   url: "https://192.168.1.3"
+  #   username: "${MIKROTIK_USER:-admin}"
+  #   password: "${MIKROTIK_PASS}"
+  #   verify_ssl: false
+  #   role: "ap"
+  #   poll_interval_seconds: 15
