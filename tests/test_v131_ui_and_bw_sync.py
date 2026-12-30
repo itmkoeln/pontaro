@@ -150,7 +150,12 @@ async def test_clients_topology_reboot_port_toggle_and_bw_profile_sync(tmp_path:
 
         # 5. Security indicator in /status
         st_data = await (await client.get("/status")).json()
-        assert st_data["security"] == {"auth_enabled": False, "tls_enabled": False}
+        assert st_data["security"] == {
+            "auth_enabled": False,
+            "tls_enabled": False,
+            "ip_allowlist_enabled": False,
+            "allowed_cidrs_count": 0,
+        }
 
     assert ("kick", sta_mac) in spy.events
     assert ("block", (sta_mac, "10.11.0.88")) in spy.events

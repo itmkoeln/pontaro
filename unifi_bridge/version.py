@@ -655,6 +655,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Automatische rotierende State/Config-Backups (auto_backup_keep=7) inkl. aller UniFi mgmt.authkeys unter /data/backups/ + neue Endpunkte GET /api/backups & POST /api/backups/now.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=37,
+        fix=1,
+        build=47,
+        date="2026-12-30",
+        kind="fix",
+        title="Konfigurierbare IP-Allowlist (CIDRs + alternative IP-Bereiche), Proxy-Trust & UniFi 11.2 Integrations-Hinweis",
+        changes=(
+            "Neue konfigurierbare IP-Allowlist (api.allowed_cidrs / API_ALLOWED_CIDRS) für primäres Management-VLAN + beliebige alternative IP-Bereiche/VPNs (IPv4 & IPv6) inkl. X-Forwarded-For-Auswertung hinter Nginx Proxy Manager (trust_proxy_headers).",
+            "Live in der WebUI konfigurierbare Karte 'Zugriff & Sicherheit' (IP-Bereiche, Reverse-Proxy-Trust, Basic Auth).",
+            "UniFi Setup- & Komponenten-Assistent auf UniFi Network 11.2 / UniFi OS Server aktualisiert (Einstellungen -> System -> Integrations, Web-Port z. B. :11443).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

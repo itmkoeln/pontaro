@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import hmac
+import ipaddress
 import logging
 import ssl
 import time
@@ -146,9 +147,48 @@ def _serialize_test_snapshots(snapshots: list[Any]) -> list[dict[str, Any]]:
 
 
 def create_web_app(daemon: BridgeDaemon) -> web.Application:
+    def _extract_client_ip(request: web.Request) -> str:
+        if daemon.config.api.trust_proxy_headers:
+            xff = request.headers.get("X-Forwarded-For", "").strip()
+            if xff:
+                return xff.split(",")[0].strip()
+            xri = request.headers.get("X-Real-IP", "").strip()
+            if xri:
+                return xri
+        return (request.remote or "").strip()
+
+    def _is_ip_allowed(client_ip: str, allowed_cidrs: list[str]) -> bool:
+        if not allowed_cidrs:
+            return True
+        if not client_ip:
+            return False
+        try:
+            addr = ipaddress.ip_address(client_ip)
+        except ValueError:
+            return False
+        if addr.is_loopback:
+            return True
+        for cidr in allowed_cidrs:
+            try:
+                if addr in ipaddress.ip_network(cidr, strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
     @web.middleware
     async def security_and_auth_middleware(request: web.Request, handler):
-        # Optional HTTP Basic Auth when PONTARO_ADMIN_PASS / api.admin_password is configured
+        # 1. Optional IP / CIDR Allowlist (supports primary VLAN + alternative IP ranges / VPNs)
+        allowed_cidrs = daemon.config.api.allowed_cidrs
+        if allowed_cidrs and request.path != "/health":
+            client_ip = _extract_client_ip(request)
+            if not _is_ip_allowed(client_ip, allowed_cidrs):
+                return web.json_response(
+                    {"error": f"Zugriff verweigert: IP {client_ip or 'unbekannt'} nicht in erlaubten IP-Bereichen."},
+                    status=403,
+                )
+
+        # 2. Optional HTTP Basic Auth when PONTARO_ADMIN_PASS / api.admin_password is configured
         admin_pass = daemon.config.api.admin_password
         if admin_pass and request.path != "/health":
             expected_user = daemon.config.api.admin_username or "admin"

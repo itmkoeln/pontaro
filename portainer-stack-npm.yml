@@ -1,5 +1,5 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.37.0 (Build 46) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.37.1 (Build 47) + PostgreSQL 16
 # Optimiert für den Betrieb hinter Nginx Proxy Manager (NPM)
 # ==============================================================================
 # Architektur & Sicherheit:
@@ -90,6 +90,8 @@ services:
       # Authentifizierung & Alerting (TLS übernimmt Nginx Proxy Manager!)
       PONTARO_ADMIN_USER: ${PONTARO_ADMIN_USER:-admin}
       PONTARO_ADMIN_PASS: ${PONTARO_ADMIN_PASS:-}
+      API_ALLOWED_CIDRS: ${API_ALLOWED_CIDRS:-}
+      API_TRUST_PROXY_HEADERS: ${API_TRUST_PROXY_HEADERS:-true}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
 
       # --- UniFi Network Controller ---

@@ -8,6 +8,13 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.37.1 (Build 47) — 2026-12-30 · *Fix*
+**Konfigurierbare IP-Allowlist (CIDRs + alternative IP-Bereiche), Reverse-Proxy-Trust & UniFi 11.2 Integrations-Pfad**
+- **Konfigurierbare IP-Allowlist (`API_ALLOWED_CIDRS` / `api.allowed_cidrs`):** Unterstützt beliebige IPv4/IPv6-Subnetze (z. B. Management-VLAN `10.11.0.0/24` + alternative Netze/VPNs wie `192.168.178.0/24`, `10.8.0.0/24`); leer = offen für alle. `/health` und Loopback bleiben immer erreichbar.
+- **Reverse-Proxy-Support (`API_TRUST_PROXY_HEADERS=true`):** Wertet `X-Forwarded-For` / `X-Real-IP` hinter Nginx Proxy Manager sauber aus.
+- **WebUI-Sektion „Zugriff & Sicherheit“:** IP-Bereiche, Proxy-Trust und Basic Auth direkt live in der WebUI pflegbar.
+- **UniFi 11.2 Guide-Update:** Korrigierter Pfad für den API Key (*Einstellungen → System → Integrations*) sowie Hinweis auf benutzerdefinierte Web-Ports (`:11443`).
+
 ## 1.37.0 (Build 46) — 2026-12-30 · *Milestone*
 **Production Guardrails: Provisioning Safe-Mode, Poll Grace-Period, Staged Rollout & Rotierende Auto-Backups**
 - **1. Provisioning Safe-Mode (`UNIFI_ALLOW_PROVISIONING=false`):** UniFi `system_cfg` Port-/PoE-/VLAN-/Radio-Overrides werden standardmäßig sicher blockiert und geloggt, bis der Schalter im UniFi-Tab explizit aktiviert wird (Adoption selbst läuft weiterhin 100 % normal durch).

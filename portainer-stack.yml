@@ -1,5 +1,5 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.37.0 (Build 46) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.37.1 (Build 47) + PostgreSQL 16
 # Multi-Vendor UniFi Inform Proxy:
 #   OPNsense + pfSense (UXGPRO) + TP-Link Omada + MikroTik RouterOS + AVM FRITZ!Box
 # ==============================================================================
@@ -54,6 +54,8 @@ services:
       # Production Auth & optionales natives HTTPS/TLS + Webhook-Alerting
       PONTARO_ADMIN_USER: ${PONTARO_ADMIN_USER:-admin}
       PONTARO_ADMIN_PASS: ${PONTARO_ADMIN_PASS:-}
+      API_ALLOWED_CIDRS: ${API_ALLOWED_CIDRS:-}
+      API_TRUST_PROXY_HEADERS: ${API_TRUST_PROXY_HEADERS:-true}
       API_TLS_CERTFILE: ${API_TLS_CERTFILE:-}
       API_TLS_KEYFILE: ${API_TLS_KEYFILE:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}

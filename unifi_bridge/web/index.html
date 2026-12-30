@@ -763,7 +763,7 @@
             <ol>
               <li><strong>Inform-URL ermitteln:</strong> Standard ist <code>http://&lt;UniFi-Controller-IP&gt;:8080/inform</code> (bei dir z. B. <code>http://10.11.0.251:8080/inform</code>).</li>
               <li><strong>Port freigeben:</strong> Stelle sicher, dass Pontaro deinen UniFi Controller auf <strong>TCP Port 8080</strong> (Inform) erreichen kann.</li>
-              <li><strong>Optional (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → Control Plane → Integrations</em> einen <strong>API Key</strong> erstellen (oder lokalen Admin-User verwenden) und die Management-URL (z. B. <code>https://10.11.0.251</code>) eintragen.</li>
+              <li><strong>Optional (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → System → Integrations</em> (UniFi Network 11.2 / UniFi OS Server; bei älteren Versionen unter <em>Control Plane → Integrations</em>) einen <strong>API Key</strong> erstellen und die Management-URL inkl. Web-Interface-Port (z. B. <code>https://10.11.0.251:11443</code> oder <code>https://10.11.0.251</code>) sowie Site-Name <code>default</code> (kleingeschrieben) eintragen.</li>
               <li><strong>Firmware-Updates:</strong> Aktiviere den Update-Schalter nur, wenn Klicks auf den UniFi „Update“-Button echte Hersteller-Updates auslösen sollen.</li>
             </ol>
           </div>
@@ -1033,7 +1033,7 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
         <div class="assist-body">
           <ol>
             <li><strong>Inform-URL:</strong> <code>http://&lt;UniFi-IP&gt;:8080/inform</code> (z. B. <code>http://10.11.0.251:8080/inform</code>). TCP Port <strong>8080</strong> muss vom Pontaro-Host erreichbar sein.</li>
-            <li><strong>Management API (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → Control Plane → Integrations</em> einen <strong>API Key</strong> erstellen und unten eintragen.</li>
+            <li><strong>Management API (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → System → Integrations</em> (UniFi Network 11.2 / UniFi OS Server; ältere Versionen: <em>Control Plane → Integrations</em>) einen <strong>API Key</strong> erstellen und unten inkl. Web-Port (z. B. <code>:11443</code>) eintragen.</li>
             <li><strong>Firmware-Updates:</strong> Den Update-Schalter nur aktivieren, wenn Klicks auf den UniFi „Update“-Button echte Hersteller-Updates anstoßen sollen.</li>
           </ol>
         </div>
@@ -1114,6 +1114,30 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
           <div class="field"><label>API Key (X-API-KEY, optional)</label><input id="unifi-api-key" type="password" placeholder="Optional statt Benutzer/Passwort" /></div>
           <div class="field"><label>Benutzername (Admin)</label><input id="unifi-username" type="text" autocomplete="off" /></div>
           <div class="field"><label>Passwort</label><input id="unifi-password" type="password" autocomplete="off" /></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Zugriff &amp; Sicherheit (IP-Bereiche / Reverse Proxy / Basic Auth)</h3>
+        </div>
+        <div class="form-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label>Erlaubte IP-Bereiche / Subnetze (CIDR, Komma-getrennt — leer = offen für alle)</label>
+            <input id="api-allowed-cidrs" type="text" placeholder="z. B. 10.11.0.0/24, 192.168.178.0/24, 10.8.0.0/24" />
+          </div>
+          <div class="field field-check">
+            <input id="api-trust-proxy" type="checkbox" checked />
+            <label for="api-trust-proxy">Reverse-Proxy-Header (<code>X-Forwarded-For</code> / Nginx Proxy Manager) vertrauen</label>
+          </div>
+          <div class="field">
+            <label>WebUI Admin-Benutzer (optional)</label>
+            <input id="api-admin-user" type="text" placeholder="admin" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>WebUI Admin-Passwort (leer = kein Login)</label>
+            <input id="api-admin-pass" type="password" placeholder="Leer lassen für offenen LAN-Zugriff" autocomplete="off" />
+          </div>
         </div>
       </div>
 
@@ -2402,6 +2426,11 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       const al = currentConfig.alerts || { enabled: false, webhook_url: "" };
       if (document.getElementById("alert-enabled")) document.getElementById("alert-enabled").checked = !!al.enabled;
       if (document.getElementById("alert-webhook-url")) document.getElementById("alert-webhook-url").value = al.webhook_url || "";
+      const apiCfg = currentConfig.api || {};
+      if (document.getElementById("api-allowed-cidrs")) document.getElementById("api-allowed-cidrs").value = (apiCfg.allowed_cidrs || []).join(", ");
+      if (document.getElementById("api-trust-proxy")) document.getElementById("api-trust-proxy").checked = apiCfg.trust_proxy_headers !== false;
+      if (document.getElementById("api-admin-user")) document.getElementById("api-admin-user").value = apiCfg.admin_username || "";
+      if (document.getElementById("api-admin-pass")) document.getElementById("api-admin-pass").value = apiCfg.admin_password || "";
       populateImportSources();
 
       // OPNsense
@@ -2758,9 +2787,17 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       const mt = collectMikrotikFromDOM().filter((m) => m.url);
       const fb = collectFritzboxFromDOM().filter((f) => f.url);
 
+      const prevApi = (currentConfig && currentConfig.api) || {};
       const payload = {
         log_level: document.getElementById("global-log-level").value,
         disabled_macs: (currentConfig && currentConfig.disabled_macs) || [],
+        api: {
+          ...prevApi,
+          allowed_cidrs: (document.getElementById("api-allowed-cidrs") ? document.getElementById("api-allowed-cidrs").value : ""),
+          trust_proxy_headers: document.getElementById("api-trust-proxy") ? document.getElementById("api-trust-proxy").checked : true,
+          admin_username: (document.getElementById("api-admin-user") ? document.getElementById("api-admin-user").value.trim() : "") || null,
+          admin_password: (document.getElementById("api-admin-pass") ? document.getElementById("api-admin-pass").value : "") || null,
+        },
         alerts: {
           enabled: document.getElementById("alert-enabled") ? document.getElementById("alert-enabled").checked : false,
           webhook_url: (document.getElementById("alert-webhook-url") ? document.getElementById("alert-webhook-url").value.trim() : "") || null,

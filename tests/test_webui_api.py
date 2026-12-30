@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.37.0 (Build ")
+        assert cl_data["current"]["display"].startswith("1.37.1 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -349,5 +349,46 @@ async def test_v1370_production_guardrails(tmp_path: Path) -> None:
         assert st["guardrails"]["safe_mode"] is True
         assert st["guardrails"]["poll_grace_failures"] == 2
         assert st["guardrails"]["staged_rollout"] is True
+
+    await daemon.stop()
+
+
+@pytest.mark.asyncio
+async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path) -> None:
+    """Verify multi-CIDR IP allowlist (primary VLAN + alternative ranges) via X-Forwarded-For behind NPM."""
+    from unifi_bridge.config import ApiServerConfig
+
+    cfg = BridgeConfig(
+        state_file=str(tmp_path / "state.json"),
+        runtime_config_file=str(tmp_path / "config.json"),
+        unifi=UnifiConfig(inform_url="http://10.11.0.251:8080/inform"),
+        api=ApiServerConfig(
+            allowed_cidrs=["10.11.0.0/24", "192.168.178.0/24", "10.8.0.0/24"],
+            trust_proxy_headers=True,
+        ),
+    )
+    daemon = BridgeDaemon(cfg)
+    app = create_web_app(daemon)
+
+    async with TestClient(TestServer(app)) as client:
+        # 1. Primary management VLAN allowed via X-Forwarded-For
+        r_mgmt = await client.get("/status", headers={"X-Forwarded-For": "10.11.0.80"})
+        assert r_mgmt.status == 200
+        st = await r_mgmt.json()
+        assert st["security"]["ip_allowlist_enabled"] is True
+        assert st["security"]["allowed_cidrs_count"] == 3
+
+        # 2. Alternative VPN / home range allowed
+        r_alt = await client.get("/status", headers={"X-Forwarded-For": "10.8.0.42, 172.18.0.2"})
+        assert r_alt.status == 200
+
+        # 3. Foreign IP blocked with 403 JSON
+        r_denied = await client.get("/status", headers={"X-Forwarded-For": "203.0.113.55"})
+        assert r_denied.status == 403
+        assert "Zugriff verweigert" in (await r_denied.json())["error"]
+
+        # 4. /health stays open even for foreign IP (Docker healthchecks)
+        r_health = await client.get("/health", headers={"X-Forwarded-For": "203.0.113.55"})
+        assert r_health.status == 200
 
     await daemon.stop()

@@ -930,6 +930,8 @@ class BridgeDaemon:
             "security": {
                 "auth_enabled": bool(self.config.api.admin_password),
                 "tls_enabled": bool(self.config.api.tls_certfile and self.config.api.tls_keyfile),
+                "ip_allowlist_enabled": bool(self.config.api.allowed_cidrs),
+                "allowed_cidrs_count": len(self.config.api.allowed_cidrs),
             },
             "guardrails": {
                 "safe_mode": not self.config.unifi.allow_unifi_provisioning,

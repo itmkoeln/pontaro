@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -112,6 +113,33 @@ class ApiServerConfig(BaseModel):
         default=None,
         description="Optional TLS private key PEM path for native HTTPS on port 8090 (env: API_TLS_KEYFILE)",
     )
+    allowed_cidrs: list[str] = Field(
+        default_factory=list,
+        description="Optional IP/CIDR allowlist for WebUI & API (e.g. 10.11.0.0/24, 10.8.0.0/24); empty allows all",
+    )
+    trust_proxy_headers: bool = Field(
+        default=True,
+        description="Evaluate X-Forwarded-For / X-Real-IP headers behind reverse proxies like Nginx Proxy Manager",
+    )
+
+    @field_validator("allowed_cidrs", mode="before")
+    @classmethod
+    def _validate_allowed_cidrs(cls, value: Any) -> list[str]:
+        if value is None or value == "":
+            return []
+        raw_items = (
+            [p.strip() for p in re.split(r"[\s,;]+", value) if p.strip()]
+            if isinstance(value, str)
+            else [str(x).strip() for x in value if str(x).strip()]
+        )
+        normalized: list[str] = []
+        for item in raw_items:
+            try:
+                net = ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise ValueError(f"Ungültiger IP-Bereich/CIDR: '{item}'") from exc
+            normalized.append(str(net))
+        return normalized
 
 
 class AlertConfig(BaseModel):
@@ -345,6 +373,8 @@ def load_config_from_env() -> BridgeConfig:
             "port": int(os.environ.get("API_PORT", "8090")),
             "admin_username": os.environ.get("PONTARO_ADMIN_USER") or None,
             "admin_password": os.environ.get("PONTARO_ADMIN_PASS") or None,
+            "allowed_cidrs": os.environ.get("API_ALLOWED_CIDRS", ""),
+            "trust_proxy_headers": _env_bool("API_TRUST_PROXY_HEADERS", True),
         },
     }
 
