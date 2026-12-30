@@ -753,6 +753,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "OPNsense-Importer überspringt untagged Default-LANs ohne VLAN-ID (vermeidet UniFi vlan-only-Fehler) und ergänzt Pflichtfelder für UniFi 11.2 WAN-Netzwerke (wan_type_v6, wan_dns_preference, wan_provider_capabilities).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=2,
+        build=54,
+        date="2026-12-30",
+        kind="fix",
+        title="UniFi 11.2 WAN- & UXGPRO-Import-Fix (wan_load_balance_type & ethernet_overrides)",
+        changes=(
+            "Behebt api.err.WanLoadBalanceTypeMissing beim WAN/WAN2-Import in UniFi Network 11.2 (ergänzt wan_load_balance_type, wan_load_balance_weight, wan_failover_priority).",
+            "Behebt api.err.WanEthernetOverrideRequired beim Umbenennen eines UXGPRO-Gateways (sendet ethernet_overrides für eth0..eth3 mit).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

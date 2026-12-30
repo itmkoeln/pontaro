@@ -637,13 +637,19 @@ async def apply_import(
         for net in bundle.networks:
             try:
                 if net.purpose in ("wan", "wan2"):
+                    is_w2 = net.purpose == "wan2"
+                    wan_mode = (config.opnsense.wan_mode if config.opnsense else "failover")
                     payload = {
                         "name": net.name,
                         "purpose": "wan",
-                        "wan_networkgroup": net.wan_networkgroup or ("WAN2" if net.purpose == "wan2" else "WAN"),
+                        "wan_networkgroup": net.wan_networkgroup or ("WAN2" if is_w2 else "WAN"),
                         "wan_type": net.wan_type or "dhcp",
                         "wan_type_v6": "disabled",
                         "wan_dns_preference": "auto",
+                        "wan_load_balance_type": "weighted" if wan_mode == "load_balance" else "failover-only",
+                        "wan_load_balance_weight": 50,
+                        "wan_failover_priority": 2 if is_w2 else 1,
+                        "report_wan_event": True,
                         "wan_provider_capabilities": {
                             "download_kilobits_per_second": 1000000,
                             "upload_kilobits_per_second": 1000000,
@@ -730,7 +736,17 @@ async def apply_import(
                         {"mac": dev.mac, "status": "skipped", "error": "Gerät noch nicht in UniFi adoptiert"}
                     )
                     continue
-                await api.rename_device(str(target["_id"]), dev.name)
+                extra: dict[str, Any] = {}
+                if target.get("ethernet_overrides"):
+                    extra["ethernet_overrides"] = target["ethernet_overrides"]
+                elif str(target.get("model") or "").upper() == "UXGPRO":
+                    extra["ethernet_overrides"] = [
+                        {"ifname": "eth0", "networkgroup": "LAN"},
+                        {"ifname": "eth1", "networkgroup": "LAN2"},
+                        {"ifname": "eth2", "networkgroup": "WAN"},
+                        {"ifname": "eth3", "networkgroup": "WAN2"},
+                    ]
+                await api.rename_device(str(target["_id"]), dev.name, extra_fields=extra or None)
                 created_count += 1
                 results["devices"].append({"mac": dev.mac, "name": dev.name, "status": "imported"})
             except Exception as exc:

@@ -174,6 +174,15 @@ class UnifiControllerApiClient:
             items = await self._request("POST", "rest/user", json_body=payload)
         return items[0] if items else payload
 
-    async def rename_device(self, device_id: str, name: str) -> dict[str, Any]:
-        items = await self._request("PUT", f"rest/device/{device_id}", json_body={"name": name})
-        return items[0] if items else {"_id": device_id, "name": name}
+    async def rename_device(
+        self,
+        device_id: str,
+        name: str,
+        *,
+        extra_fields: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name}
+        if extra_fields:
+            body.update(extra_fields)
+        items = await self._request("PUT", f"rest/device/{device_id}", json_body=body)
+        return items[0] if items else body

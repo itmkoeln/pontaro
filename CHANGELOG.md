@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.2 (Build 54) — 2026-12-30 · *Fix*
+**UniFi 11.2 WAN- & `UXGPRO`-Import-Fix (`WanLoadBalanceTypeMissing` & `WanEthernetOverrideRequired`)**
+- **WAN1 / WAN2 Import:** Ergänzt `wan_load_balance_type` (`failover-only` / `weighted`), `wan_load_balance_weight` und `wan_failover_priority` für UniFi Network 11.2 `POST rest/networkconf`.
+- **`UXGPRO` Rename:** Sendet `ethernet_overrides` (`eth0`..`eth3` → `LAN`/`LAN2`/`WAN`/`WAN2`) bei `PUT rest/device/{id}` mit.
+
 ## 1.39.1 (Build 53) — 2026-12-30 · *Fix*
 **Detaillierte Import-Fehleranzeige, UniFi-11.2 Write-Fallback (`403` → Admin-Session) & WAN-Import-Payload**
 - **Exakte Fehler pro Eintrag:** Der WebUI-Importer listet jetzt direkt jede einzelne UniFi-Fehlermeldung unter dem Ergebnisbanner auf.
