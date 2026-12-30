@@ -125,6 +125,9 @@ class UnifiControllerApiClient:
     async def list_users(self) -> list[dict[str, Any]]:
         return await self._request("GET", "rest/user")
 
+    async def list_usergroups(self) -> list[dict[str, Any]]:
+        return await self._request("GET", "rest/usergroup")
+
     async def list_devices(self) -> list[dict[str, Any]]:
         return await self._request("GET", "stat/device")
 

@@ -517,6 +517,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Betrieb & Ops: Prometheus /metrics Endpunkt für Grafana, JSON Backup/Restore (/api/backup & /api/restore), natives HTTPS/TLS (API_TLS_CERTFILE / API_TLS_KEYFILE), Webhook-Alerting (Discord/Slack/Gotify) und aktualisierter portainer-stack.yml.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=31,
+        fix=0,
+        build=37,
+        date="2026-12-30",
+        kind="milestone",
+        title="UniFi Bandwidth-Profile-Sync & 5 neue WebUI-Prozesse (Clients-Tab, Live-Topologie-SVG, Drawer-Reboot/Port-Toggle, NAT-Export & WAN-Sparkline)",
+        changes=(
+            "UniFi Bandwidth-Profile Auto-Sync (POST /api/sync/bandwidth-profiles): Liest rest/usergroup & rest/user aus dem UniFi Controller und setzt Limits live auf MikroTik, Omada & OPNsense um.",
+            "Neuer Clients-Tab (/api/clients + Kick, Block/Unblock, Bandbreitenlimit) und neuer interaktiver Live-Topologie-Tab (SVG-Karte aus /api/topology).",
+            "Geräte-Drawer um Reboot-Button & Port-Enable/Disable-Toggle erweitert, Export-Tab um NAT/Port-Forwarding-Editor ergänzt sowie Live-WAN-Sparkline, Auto-Refresh-Pause und Security-Status in der Sidebar.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

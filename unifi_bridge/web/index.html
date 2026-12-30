@@ -512,6 +512,13 @@
       <span class="nav-left"><span class="dot ok"></span>Geräte &amp; Sync</span>
       <span class="mono" id="nav-dev-count">0</span>
     </button>
+    <button class="nav-btn" data-tab="clients">
+      <span class="nav-left"><span class="dot unifi"></span>Clients</span>
+      <span class="mono" id="nav-client-count">0</span>
+    </button>
+    <button class="nav-btn" data-tab="topology">
+      <span class="nav-left"><span class="dot omada"></span>Topologie</span>
+    </button>
     <button class="nav-btn" data-tab="unifi">
       <span class="nav-left"><span class="dot unifi"></span>UniFi Controller</span>
     </button>
@@ -550,6 +557,7 @@
       <div>UniFi Inform Ziel:</div>
       <div class="inform-pill" id="sidebar-inform-url">—</div>
       <div id="sidebar-db-status">Datenbank: —</div>
+      <div id="sidebar-security" class="mono">Security: —</div>
       <div id="sidebar-version" class="mono">Version: —</div>
       <div id="sidebar-refresh">Auto-Refresh: 5s</div>
     </div>
@@ -564,6 +572,7 @@
           <p>Steuere pro Gerät live, welche OPNsense-, Omada- und MikroTik-Komponenten an den UniFi Controller melden.</p>
         </div>
         <div class="actions">
+          <button class="btn" id="btn-refresh-toggle" onclick="toggleAutoRefresh()">Auto-Refresh: AN</button>
           <button class="btn btn-primary" id="btn-sync-now">Jetzt synchronisieren</button>
         </div>
       </div>
@@ -626,6 +635,57 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 1B: CLIENTS (WLAN & LAN) -->
+    <section id="tab-clients" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Aktive Clients (WLAN &amp; LAN)</h2>
+          <p>Übersicht aller verbundenen Endgeräte über OPNsense, Omada, MikroTik &amp; FRITZ!Box inkl. Kick, Block &amp; Bandbreitenlimits.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="syncUnifiBandwidthProfiles()">UniFi Bandwidth-Profile synchronisieren</button>
+          <button class="btn btn-primary" onclick="fetchClients()">Aktualisieren</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="filter-group" id="client-type-filters">
+            <button class="pill active" onclick="setClientFilter('all', this)">Alle</button>
+            <button class="pill" onclick="setClientFilter('wifi', this)">WLAN</button>
+            <button class="pill" onclick="setClientFilter('wired', this)">Kabel (LAN)</button>
+          </div>
+          <input class="search-input" id="client-search" type="search" placeholder="Suche nach Hostname, IP oder MAC..." oninput="renderClients()" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Typ</th><th>Client</th><th>Verbunden mit</th><th>Netzwerk / Signal</th><th>Traffic</th><th>Aktionen</th></tr>
+            </thead>
+            <tbody id="clients-tbody">
+              <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">Lade Clients…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1C: LIVE TOPOLOGIE (SVG) -->
+    <section id="tab-topology" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Live-Topologie (LLDP · FDB · Uplink)</h2>
+          <p>Korrelierte Netzwerkhierarchie, wie Pontaro sie über <code>lldp_table</code> &amp; <code>uplink</code> an den UniFi Controller meldet. Klick auf ein Gerät öffnet die Details.</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="fetchTopology()">Topologie aktualisieren</button>
+        </div>
+      </div>
+      <div class="card" style="padding:12px;overflow-x:auto;">
+        <svg id="topology-svg" width="100%" height="460" viewBox="0 0 960 460" style="display:block;min-width:720px;background:var(--bg);border-radius:8px;border:1px solid var(--border);"></svg>
       </div>
     </section>
 
@@ -896,6 +956,13 @@
             <div class="table-wrap"><table><thead><tr><th>Push</th><th>Name</th><th>VLAN</th><th>Subnetz</th><th>Status auf Ziel</th></tr></thead><tbody id="exp-net-tbody"></tbody></table></div>
             <h3 style="margin:16px 0 8px;">UniFi WLANs / SSIDs</h3>
             <div class="table-wrap"><table><thead><tr><th>Push</th><th>SSID</th><th>Sicherheit</th><th>VLAN</th><th>Status auf Ziel</th></tr></thead><tbody id="exp-wlan-tbody"></tbody></table></div>
+          </div>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h3 style="margin:0;">Port-Forwarding / NAT (für OPNsense &amp; FRITZ!Box)</h3>
+              <button class="btn btn-sm" onclick="addExportNatRow()">+ NAT-Regel hinzufügen</button>
+            </div>
+            <div class="table-wrap"><table><thead><tr><th>Name</th><th>Protokoll</th><th>Ext. Port</th><th>Ziel-IP</th><th>Int. Port</th><th></th></tr></thead><tbody id="exp-nat-tbody"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -1190,6 +1257,19 @@
       renderDevices();
     }
 
+    const wanHistoryRx = [];
+    const wanHistoryTx = [];
+    function buildSparklineSvg(rxArr, txArr) {
+      if (rxArr.length < 2) return "";
+      const w = 240, h = 38;
+      const maxV = Math.max(1, ...rxArr, ...txArr);
+      const pts = (arr) => arr.map((v, i) => `${((i / (arr.length - 1)) * w).toFixed(1)},${(h - 3 - (v / maxV) * (h - 6)).toFixed(1)}`).join(" ");
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="margin-top:4px;overflow:visible;">
+        <polyline fill="none" stroke="#006fff" stroke-width="2" points="${pts(rxArr)}" />
+        <polyline fill="none" stroke="#18c964" stroke-width="1.5" stroke-dasharray="3,2" points="${pts(txArr)}" />
+      </svg>`;
+    }
+
     function renderUnifiHero(devices) {
       const hero = document.getElementById("unifi-live-hero");
       if (!hero) return;
@@ -1198,10 +1278,23 @@
       const fbLine = devices.find((d) => d.line_telemetry);
       const st = gw && gw.speedtest;
 
+      if (gw && gw.wan_rx_mbps !== null) {
+        wanHistoryRx.push(gw.wan_rx_mbps);
+        wanHistoryTx.push(gw.wan_tx_mbps || 0);
+        if (wanHistoryRx.length > 30) { wanHistoryRx.shift(); wanHistoryTx.shift(); }
+      }
+
+      if (currentStatus && currentStatus.security) {
+        const sec = currentStatus.security;
+        const el = document.getElementById("sidebar-security");
+        if (el) el.textContent = `Auth: ${sec.auth_enabled ? "Aktiv" : "Off"} · ${sec.tls_enabled ? "HTTPS" : "HTTP"}`;
+      }
+
       const wanCard = `
         <div class="unifi-hero-card">
           <div class="unifi-hero-head"><span>Internet &amp; Gateway</span><span>${gw ? escapeHtml(gw.unifi_model) : "Kein Gateway"}</span></div>
           <div class="unifi-hero-val">${gw && gw.wan_rx_mbps !== null ? `↓ ${gw.wan_rx_mbps} / ↑ ${gw.wan_tx_mbps} Mbps` : "Warte auf Gateway…"}</div>
+          ${buildSparklineSvg(wanHistoryRx, wanHistoryTx)}
           <div class="unifi-pill-row">
             ${gw && gw.wan_latency_ms !== null ? `<span class="unifi-mini-pill">Latenz ${gw.wan_latency_ms} ms</span>` : ""}
             ${gw && gw.ipv6_addresses && gw.ipv6_addresses.length ? `<span class="unifi-mini-pill">IPv6 aktiv (${gw.ipv6_addresses.length})</span>` : ""}
@@ -1342,24 +1435,32 @@
       document.getElementById("drawer-title").textContent = `${d.name} (${d.unifi_model})`;
       document.getElementById("drawer-sub").textContent = `${d.vendor.toUpperCase()} · ${d.ip} · ${d.mac} · ${d.firmware}`;
 
-      let html = `<div class="unifi-pill-row">
-        <span class="unifi-mini-pill">CPU ${d.cpu_pct}%</span>
-        <span class="unifi-mini-pill">RAM ${d.mem_pct}%</span>
-        ${d.temperature_c !== null && d.temperature_c !== undefined ? `<span class="unifi-mini-pill">${Math.round(d.temperature_c)}°C</span>` : ""}
-        ${d.fan_level !== null && d.fan_level !== undefined ? `<span class="unifi-mini-pill">Fan ${d.fan_level}%</span>` : ""}
-        ${d.power_consumption_w !== null && d.power_consumption_w !== undefined ? `<span class="unifi-mini-pill">${d.power_consumption_w} W</span>` : ""}
-        ${(d.ipv6_addresses || []).map((a) => `<span class="unifi-mini-pill">IPv6: ${escapeHtml(a)}</span>`).join("")}
+      let html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="unifi-pill-row">
+          <span class="unifi-mini-pill">CPU ${d.cpu_pct}%</span>
+          <span class="unifi-mini-pill">RAM ${d.mem_pct}%</span>
+          ${d.temperature_c !== null && d.temperature_c !== undefined ? `<span class="unifi-mini-pill">${Math.round(d.temperature_c)}°C</span>` : ""}
+          ${d.fan_level !== null && d.fan_level !== undefined ? `<span class="unifi-mini-pill">Fan ${d.fan_level}%</span>` : ""}
+          ${d.power_consumption_w !== null && d.power_consumption_w !== undefined ? `<span class="unifi-mini-pill">${d.power_consumption_w} W</span>` : ""}
+          ${(d.ipv6_addresses || []).map((a) => `<span class="unifi-mini-pill">IPv6: ${escapeHtml(a)}</span>`).join("")}
+        </div>
+        <button class="btn btn-sm btn-danger" onclick="rebootDevice('${escapeHtml(d.mac)}', '${escapeHtml(d.name)}')">Neu starten (Reboot)</button>
       </div>`;
 
       if (d.ports_detail && d.ports_detail.length) {
         html += `<div><h4 style="margin:10px 0 6px;">Ports (${d.ports_detail.length})</h4>
-          <div class="table-wrap"><table><thead><tr><th>Port</th><th>Link</th><th>VLAN/STP</th><th>PoE</th><th>Aktion</th></tr></thead><tbody>` +
+          <div class="table-wrap"><table><thead><tr><th>Port</th><th>Link</th><th>VLAN/STP</th><th>PoE</th><th>Aktionen</th></tr></thead><tbody>` +
           d.ports_detail.map((p) => `<tr>
             <td class="mono">${escapeHtml(p.name)}</td>
             <td>${p.up ? `<span class="badge badge-ok">${p.speed_mbps}M</span>` : `<span class="badge badge-muted">Down</span>`}</td>
             <td class="mono">V${p.pvid || 1}${p.stp_state ? ` · ${escapeHtml(p.stp_state)}` : ""}${p.agg_port_idx ? ` · LAG#${p.agg_port_idx}` : ""}</td>
             <td class="mono">${p.poe_capable ? `${p.poe_power_w}W` : "—"}</td>
-            <td>${p.poe_capable ? `<button class="btn btn-sm" onclick="powerCyclePort('${escapeHtml(d.mac)}', ${p.port_idx})">PoE Cycle</button>` : "—"}</td>
+            <td>
+              <div class="actions" style="gap:4px;">
+                <button class="btn btn-sm" onclick="toggleSwitchPort('${escapeHtml(d.mac)}', ${p.port_idx}, ${!p.enable})">${p.enable ? "Deaktiv." : "Aktiv."}</button>
+                ${p.poe_capable ? `<button class="btn btn-sm" onclick="powerCyclePort('${escapeHtml(d.mac)}', ${p.port_idx})">PoE Cycle</button>` : ""}
+              </div>
+            </td>
           </tr>`).join("") + `</tbody></table></div></div>`;
       }
 
@@ -1391,6 +1492,191 @@
     function closeDeviceDrawer() {
       document.getElementById("drawer-backdrop").classList.remove("open");
       document.getElementById("device-drawer").classList.remove("open");
+    }
+
+    async function rebootDevice(mac, name) {
+      if (!confirm(`Gerät "${name}" (${mac}) wirklich live neu starten?`)) return;
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/reboot`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Reboot fehlgeschlagen");
+        showToast(`Reboot für ${name} ausgelöst`, "ok");
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function toggleSwitchPort(mac, portIdx, enabled) {
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/ports/${portIdx}/toggle`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Port-Toggle fehlgeschlagen");
+        showToast(`Port ${portIdx} auf ${enabled ? "aktiviert" : "deaktiviert"} gesetzt`, "ok");
+        await fetchStatus();
+        openDeviceDrawer(mac);
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    let autoRefreshEnabled = true;
+    function toggleAutoRefresh() {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      document.getElementById("btn-refresh-toggle").textContent = `Auto-Refresh: ${autoRefreshEnabled ? "AN" : "PAUSE"}`;
+      document.getElementById("sidebar-refresh").textContent = autoRefreshEnabled ? "Auto-Refresh: 5s" : "Auto-Refresh: Pausiert";
+    }
+
+    let allClients = [];
+    let activeClientFilter = "all";
+    function setClientFilter(type, btn) {
+      activeClientFilter = type;
+      document.querySelectorAll("#client-type-filters .pill").forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderClients();
+    }
+
+    async function fetchClients() {
+      try {
+        const res = await fetch("/api/clients");
+        const data = await res.json();
+        allClients = data.clients || [];
+        const navCnt = document.getElementById("nav-client-count");
+        if (navCnt) navCnt.textContent = allClients.length;
+        renderClients();
+      } catch (_) {}
+    }
+
+    function renderClients() {
+      const tbody = document.getElementById("clients-tbody");
+      if (!tbody) return;
+      const q = (document.getElementById("client-search") ? document.getElementById("client-search").value : "").trim().toLowerCase();
+      const list = allClients.filter((c) => {
+        if (activeClientFilter !== "all" && c.type !== activeClientFilter) return false;
+        if (!q) return true;
+        return c.hostname.toLowerCase().includes(q) || c.ip.toLowerCase().includes(q) || c.mac.toLowerCase().includes(q);
+      });
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:28px;">Keine aktiven Clients gefunden.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map((c) => {
+        const rateStr = (c.rx_bytes_r || c.tx_bytes_r) ? `↓ ${(c.rx_bytes_r / 1024).toFixed(0)} / ↑ ${(c.tx_bytes_r / 1024).toFixed(0)} KB/s` : "—";
+        return `<tr>
+          <td><span class="badge ${c.type === "wifi" ? "badge-omada" : "badge-muted"}">${c.type === "wifi" ? "WLAN" : "LAN"}</span></td>
+          <td><div style="font-weight:600;">${escapeHtml(c.hostname)}</div><div class="mono">${escapeHtml(c.ip || "—")} · ${escapeHtml(c.mac)}</div></td>
+          <td><div>${escapeHtml(c.device_name)}</div><div class="mono">${escapeHtml(c.vendor.toUpperCase())}</div></td>
+          <td class="mono">${escapeHtml(c.network)}${c.signal_dbm !== null ? ` · ${c.signal_dbm} dBm` : ""}</td>
+          <td class="mono">${rateStr}</td>
+          <td>
+            <div class="actions" style="gap:5px;flex-wrap:wrap;">
+              ${c.type === "wifi" ? `<button class="btn btn-sm" onclick="clientKick('${escapeHtml(c.mac)}','${escapeHtml(c.device_mac)}')">Kick</button>` : ""}
+              <button class="btn btn-sm" onclick="clientBlock('${escapeHtml(c.mac)}','${escapeHtml(c.device_mac)}','${escapeHtml(c.ip || "")}', true)">Block</button>
+              <button class="btn btn-sm" onclick="clientBlock('${escapeHtml(c.mac)}','${escapeHtml(c.device_mac)}','${escapeHtml(c.ip || "")}', false)">Unblock</button>
+              <button class="btn btn-sm" onclick="clientRateLimitPrompt('${escapeHtml(c.mac)}','${escapeHtml(c.device_mac)}','${escapeHtml(c.ip || "")}')">Limit</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function clientKick(mac, devMac) {
+      const res = await fetch(`/api/clients/${encodeURIComponent(mac)}/kick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device_mac: devMac }) });
+      const d = await res.json();
+      showToast(d.ok ? `Client ${mac} neu verbunden (Kick)` : (d.error || "Kick nicht unterstützt"), d.ok ? "ok" : "err");
+    }
+
+    async function clientBlock(mac, devMac, ip, blocked) {
+      const res = await fetch(`/api/clients/${encodeURIComponent(mac)}/block`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device_mac: devMac, ip, blocked }) });
+      const d = await res.json();
+      showToast(d.ok ? `Client ${mac} ${blocked ? "gesperrt" : "entsperrt"}` : (d.error || "Aktion nicht unterstützt"), d.ok ? "ok" : "err");
+    }
+
+    async function clientRateLimitPrompt(mac, devMac, ip) {
+      const downMbps = prompt(`Download-Limit in Mbit/s für ${mac} (leer oder 0 = entfernen):`, "50");
+      if (downMbps === null) return;
+      const upMbps = prompt(`Upload-Limit in Mbit/s für ${mac} (leer oder 0 = entfernen):`, "10");
+      if (upMbps === null) return;
+      const down_kbps = Math.round((parseFloat(downMbps) || 0) * 1000) || null;
+      const up_kbps = Math.round((parseFloat(upMbps) || 0) * 1000) || null;
+      const res = await fetch(`/api/clients/${encodeURIComponent(mac)}/rate-limit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device_mac: devMac, ip, down_kbps, up_kbps }) });
+      const d = await res.json();
+      showToast(d.ok ? `Bandbreitenlimit für ${mac} gesetzt` : (d.error || "Rate-Limit nicht unterstützt"), d.ok ? "ok" : "err");
+    }
+
+    async function syncUnifiBandwidthProfiles() {
+      showToast("Synchronisiere UniFi Bandwidth-Profile…", "ok");
+      try {
+        const res = await fetch("/api/sync/bandwidth-profiles", { method: "POST" });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Sync fehlgeschlagen");
+        showToast(`${d.applied_count} Client-Limit(s) aus ${d.profiles_found} UniFi-Profil(en) synchronisiert`, "ok");
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function fetchTopology() {
+      const svg = document.getElementById("topology-svg");
+      if (!svg) return;
+      try {
+        const res = await fetch("/api/topology");
+        const data = await res.json();
+        const nodes = data.nodes || [];
+        const edges = data.edges || [];
+        if (!nodes.length) {
+          svg.innerHTML = `<text x="480" y="230" text-anchor="middle" fill="#8b95a7" font-size="14">Noch keine Geräte in der Topologie erkannt.</text>`;
+          return;
+        }
+        const layers = { gateway: [], switch: [], ap: [] };
+        nodes.forEach((n) => (layers[n.role] || layers.switch).push(n));
+        const yMap = { gateway: 70, switch: 220, ap: 370 };
+        const pos = {};
+        Object.entries(layers).forEach(([role, list]) => {
+          const step = 960 / (list.length + 1);
+          list.forEach((n, idx) => { pos[n.mac] = { x: step * (idx + 1), y: yMap[role] }; });
+        });
+        const vendorColor = { opnsense: "#f97316", omada: "#06b6d4", mikrotik: "#a855f7", fritzbox: "#ef4444" };
+        let inner = "";
+        edges.forEach((e) => {
+          const a = pos[e.source], b = pos[e.target];
+          if (!a || !b) return;
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          const spd = e.speed_mbps >= 1000 ? `${e.speed_mbps / 1000}G` : `${e.speed_mbps}M`;
+          inner += `<line x1="${a.x}" y1="${a.y + 24}" x2="${b.x}" y2="${b.y - 24}" stroke="#006fff" stroke-width="2" stroke-opacity="0.7" />
+            <rect x="${mx - 24}" y="${my - 10}" width="48" height="18" rx="9" fill="#151a24" stroke="rgba(255,255,255,0.15)" />
+            <text x="${mx}" y="${my + 3}" text-anchor="middle" fill="#60a5fa" font-size="10" font-family="monospace">${spd}</text>`;
+        });
+        nodes.forEach((n) => {
+          const p = pos[n.mac];
+          const col = vendorColor[n.vendor] || "#006fff";
+          inner += `<g style="cursor:pointer;" onclick="openDeviceDrawer('${escapeHtml(n.mac)}')">
+            <rect x="${p.x - 82}" y="${p.y - 26}" width="164" height="52" rx="10" fill="#151a24" stroke="${col}" stroke-width="1.6" />
+            <text x="${p.x}" y="${p.y - 4}" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="600">${escapeHtml(n.name.slice(0, 20))}</text>
+            <text x="${p.x}" y="${p.y + 13}" text-anchor="middle" fill="#8b95a7" font-size="10" font-family="monospace">${escapeHtml(n.unifi_model)} · ${n.clients} Cl.</text>
+          </g>`;
+        });
+        svg.innerHTML = inner;
+      } catch (_) {}
+    }
+
+    function addExportNatRow() {
+      const tb = document.getElementById("exp-nat-tbody");
+      if (!tb) return;
+      const tr = document.createElement("tr");
+      tr.className = "exp-nat-row";
+      tr.innerHTML = `
+        <td><input class="nat-name" type="text" placeholder="HTTPS" style="width:110px;" /></td>
+        <td><select class="nat-proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></td>
+        <td><input class="nat-ext" type="text" placeholder="443" style="width:72px;" /></td>
+        <td><input class="nat-ip" type="text" placeholder="10.11.0.50" style="width:120px;" /></td>
+        <td><input class="nat-int" type="text" placeholder="443" style="width:72px;" /></td>
+        <td><button class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">×</button></td>`;
+      tb.appendChild(tr);
+      document.getElementById("btn-export-apply").disabled = false;
     }
 
     async function powerCyclePort(mac, portIdx) {
@@ -1522,20 +1808,27 @@
     }
 
     async function runExportApply() {
-      if (!lastExportData) return;
       const target = document.getElementById("export-target-select").value;
-      const nets = Array.from(document.querySelectorAll(".exp-net-cb:checked")).map((cb) => lastExportData.networks[Number(cb.dataset.idx)]);
-      const wlans = Array.from(document.querySelectorAll(".exp-wlan-cb:checked")).map((cb) => lastExportData.wlans[Number(cb.dataset.idx)]);
+      const nets = lastExportData ? Array.from(document.querySelectorAll(".exp-net-cb:checked")).map((cb) => lastExportData.networks[Number(cb.dataset.idx)]) : [];
+      const wlans = lastExportData ? Array.from(document.querySelectorAll(".exp-wlan-cb:checked")).map((cb) => lastExportData.wlans[Number(cb.dataset.idx)]) : [];
+      const port_forwards = Array.from(document.querySelectorAll(".exp-nat-row")).map((tr) => ({
+        name: tr.querySelector(".nat-name").value.trim() || "Pontaro-NAT",
+        protocol: tr.querySelector(".nat-proto").value,
+        external_port: tr.querySelector(".nat-ext").value.trim(),
+        internal_ip: tr.querySelector(".nat-ip").value.trim(),
+        internal_port: tr.querySelector(".nat-int").value.trim(),
+      })).filter((pf) => pf.external_port && pf.internal_ip);
       const banner = document.getElementById("export-banner");
       try {
         const res = await fetch("/api/export/apply", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target, networks: nets, wlans }),
+          body: JSON.stringify({ target, networks: nets, wlans, port_forwards }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Export fehlgeschlagen");
-        banner.innerHTML = `<div class="alert alert-ok">Exportiert: ${data.created_networks.length} VLANs, ${data.created_wlans.length} WLANs${data.errors.length ? ` (${data.errors.length} Fehler)` : ""}.</div>`;
+        const natCnt = (data.created_port_forwards && data.created_port_forwards.length) || 0;
+        banner.innerHTML = `<div class="alert alert-ok">Exportiert: ${data.created_networks.length} VLANs, ${data.created_wlans.length} WLANs, ${natCnt} NAT-Regeln${data.errors.length ? ` (${data.errors.length} Fehler)` : ""}.</div>`;
         showToast("UniFi-Export abgeschlossen", "ok");
       } catch (e) {
         banner.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
@@ -2439,11 +2732,13 @@
     (async () => {
       await fetchConfig();
       await fetchStatus();
+      await fetchClients();
+      await fetchTopology();
       await fetchEvents();
       await fetchChangelog();
       await fetchOmadaProfiles();
-      setInterval(fetchStatus, 5000);
-      setInterval(fetchEvents, 10000);
+      setInterval(() => { if (autoRefreshEnabled) { fetchStatus(); fetchClients(); fetchTopology(); } }, 5000);
+      setInterval(() => { if (autoRefreshEnabled) fetchEvents(); }, 10000);
     })();
   </script>
 </body>

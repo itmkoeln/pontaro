@@ -19,6 +19,7 @@ from unifi_bridge.adapters.opnsense import OpnsenseAdapter
 from unifi_bridge.config import BridgeConfig, normalize_mac, save_runtime_config
 from unifi_bridge.db import Database
 from unifi_bridge.protocol.client import ControllerCommand, UnifiInformClient
+from unifi_bridge.protocol.controller_api import UnifiControllerApiClient
 from unifi_bridge.protocol.state import StateStore
 from unifi_bridge.topology import correlate_topology
 
@@ -737,6 +738,10 @@ class BridgeDaemon:
             "inform_url": self.config.unifi.inform_url,
             "adapters_configured": len(self._adapters),
             "adapter_errors": dict(self._adapter_errors),
+            "security": {
+                "auth_enabled": bool(self.config.api.admin_password),
+                "tls_enabled": bool(self.config.api.tls_certfile and self.config.api.tls_keyfile),
+            },
             "database": {
                 "enabled": self.database is not None,
                 "connected": bool(self.database and self.database.connected),
@@ -747,3 +752,162 @@ class BridgeDaemon:
             "devices_adopted": adopted_count,
             "devices": devices,
         }
+
+    def get_clients(self) -> list[dict[str, Any]]:
+        """Aggregate all live WiFi & wired clients across all managed devices."""
+        clients: dict[str, dict[str, Any]] = {}
+        # 1. WiFi clients (highest detail: RSSI, SSID, live throughput rates)
+        for snap in self._snapshots.values():
+            for vap in snap.vaps:
+                for sta in vap.stations:
+                    clients[sta.mac] = {
+                        "mac": sta.mac,
+                        "ip": sta.ip,
+                        "hostname": sta.hostname or sta.mac,
+                        "type": "wifi",
+                        "device_mac": snap.mac,
+                        "device_name": snap.name,
+                        "vendor": snap.vendor,
+                        "network": vap.essid,
+                        "signal_dbm": sta.signal_dbm,
+                        "rx_bytes": sta.rx_bytes,
+                        "tx_bytes": sta.tx_bytes,
+                        "rx_bytes_r": int(round(sta.rx_bytes_r)),
+                        "tx_bytes_r": int(round(sta.tx_bytes_r)),
+                        "uptime": sta.uptime,
+                    }
+        # 2. Wired clients from switch port FDBs (excluding managed infrastructure MACs)
+        infra_macs = set(self._snapshots.keys())
+        for snap in self._snapshots.values():
+            for p in snap.ports:
+                if p.is_uplink:
+                    continue
+                for entry in p.mac_table:
+                    c_mac = str(entry.get("mac") or "").lower()
+                    if not c_mac or c_mac in infra_macs or c_mac in clients:
+                        continue
+                    clients[c_mac] = {
+                        "mac": c_mac,
+                        "ip": str(entry.get("ip") or ""),
+                        "hostname": str(entry.get("hostname") or c_mac),
+                        "type": "wired",
+                        "device_mac": snap.mac,
+                        "device_name": snap.name,
+                        "vendor": snap.vendor,
+                        "network": f"{p.name} (VLAN {entry.get('vlan', p.pvid or 1)})",
+                        "signal_dbm": None,
+                        "rx_bytes": int(entry.get("rx_bytes") or 0),
+                        "tx_bytes": int(entry.get("tx_bytes") or 0),
+                        "rx_bytes_r": int(entry.get("rx_bytes-r") or 0),
+                        "tx_bytes_r": int(entry.get("tx_bytes-r") or 0),
+                        "uptime": 0,
+                    }
+        # 3. Gateway ARP clients not yet listed
+        for snap in self._snapshots.values():
+            for arp in snap.arp_table:
+                if arp.mac in infra_macs or arp.mac in clients:
+                    continue
+                clients[arp.mac] = {
+                    "mac": arp.mac,
+                    "ip": arp.ip,
+                    "hostname": arp.hostname or arp.mac,
+                    "type": "wired",
+                    "device_mac": snap.mac,
+                    "device_name": snap.name,
+                    "vendor": snap.vendor,
+                    "network": arp.interface or "LAN",
+                    "signal_dbm": None,
+                    "rx_bytes": 0,
+                    "tx_bytes": 0,
+                    "rx_bytes_r": 0,
+                    "tx_bytes_r": 0,
+                    "uptime": 0,
+                }
+        return sorted(clients.values(), key=lambda c: (c["type"], c["hostname"].lower()))
+
+    def get_topology(self) -> dict[str, Any]:
+        """Return correlated live topology nodes & edges for the Pontaro WebUI SVG map."""
+        nodes = []
+        edges = []
+        for snap in self._snapshots.values():
+            sta_count = sum(len(v.stations) for v in snap.vaps)
+            nodes.append(
+                {
+                    "mac": snap.mac,
+                    "name": snap.name,
+                    "vendor": snap.vendor,
+                    "role": snap.role.value,
+                    "unifi_model": snap.unifi_model,
+                    "ip": snap.ip,
+                    "clients": sta_count + sum(len(p.mac_table) for p in snap.ports if not p.is_uplink),
+                    "ports": len(snap.ports),
+                }
+            )
+            if snap.uplink is not None and snap.uplink.uplink_mac in self._snapshots:
+                edges.append(
+                    {
+                        "source": snap.uplink.uplink_mac,
+                        "target": snap.mac,
+                        "speed_mbps": snap.uplink.speed_mbps,
+                        "remote_port": snap.uplink.uplink_remote_port,
+                        "local_port": snap.uplink.local_port_idx,
+                        "type": snap.uplink.type,
+                    }
+                )
+        return {"nodes": nodes, "edges": edges}
+
+    async def sync_unifi_bandwidth_profiles(
+        self,
+        *,
+        unifi_api: UnifiControllerApiClient | None = None,
+    ) -> dict[str, Any]:
+        """Read UniFi Bandwidth Profiles (rest/usergroup + rest/user) and enforce them live on vendor adapters."""
+        owns_api = unifi_api is None
+        api = unifi_api or UnifiControllerApiClient(self.config.unifi)
+        try:
+            groups = await api.list_usergroups()
+            users = await api.list_users()
+        finally:
+            if owns_api:
+                await api.close()
+
+        limits_by_gid: dict[str, tuple[int | None, int | None]] = {}
+        for g in groups:
+            if not isinstance(g, dict) or not g.get("_id"):
+                continue
+            down = int(g["qos_rate_max_down"]) if g.get("qos_rate_max_down") and int(g["qos_rate_max_down"]) > 0 else None
+            up = int(g["qos_rate_max_up"]) if g.get("qos_rate_max_up") and int(g["qos_rate_max_up"]) > 0 else None
+            if down or up:
+                limits_by_gid[str(g["_id"])] = (down, up)
+
+        live_clients = {c["mac"]: c for c in self.get_clients()}
+        applied: list[dict[str, Any]] = []
+        for u in users:
+            if not isinstance(u, dict) or not u.get("mac") or not u.get("usergroup_id"):
+                continue
+            gid = str(u["usergroup_id"])
+            if gid not in limits_by_gid:
+                continue
+            try:
+                c_mac = normalize_mac(str(u["mac"]))
+            except ValueError:
+                continue
+            down_kbps, up_kbps = limits_by_gid[gid]
+            live_c = live_clients.get(c_mac)
+            c_ip = (live_c["ip"] if live_c else "") or str(u.get("fixed_ip") or "")
+            # Apply to the client's owning device adapter, or fallback to first Gateway/MikroTik/Omada adapter
+            target_mac = live_c["device_mac"] if live_c else next(iter(self._snapshots), None)
+            snap = self._snapshots.get(target_mac) if target_mac else None
+            adapter = self._owner_by_mac.get(target_mac) if target_mac else None
+            if snap is None or adapter is None:
+                continue
+            ok = await adapter.set_client_rate_limit(
+                snap,
+                c_mac,
+                down_kbps=down_kbps,
+                up_kbps=up_kbps,
+                client_ip=c_ip or None,
+            )
+            if ok:
+                applied.append({"mac": c_mac, "down_kbps": down_kbps, "up_kbps": up_kbps, "device": snap.name})
+        return {"profiles_found": len(limits_by_gid), "applied_count": len(applied), "applied": applied}

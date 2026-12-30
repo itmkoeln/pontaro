@@ -622,6 +622,80 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         ok = await adapter.power_cycle_port(snap, port_idx)
         return web.json_response({"mac": mac, "port_idx": port_idx, "ok": ok})
 
+    async def handle_port_toggle(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        port_idx = int(request.match_info["port_idx"])
+        body = await request.json() if request.can_read_body else {}
+        enabled = bool(body.get("enabled", True))
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        ok = await adapter.set_port_enabled(snap, port_idx, enabled)
+        return web.json_response({"mac": mac, "port_idx": port_idx, "enabled": enabled, "ok": ok})
+
+    async def handle_reboot_device(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        ok = await adapter.reboot_device(snap)
+        if daemon.database is not None:
+            await daemon.database.log_event("device_reboot", f"Manueller Reboot für {snap.name} ({mac})", vendor=snap.vendor, device_mac=mac)
+        return web.json_response({"mac": mac, "rebooted": ok})
+
+    async def handle_get_clients(_request: web.Request) -> web.Response:
+        return web.json_response({"clients": daemon.get_clients()})
+
+    async def handle_get_topology(_request: web.Request) -> web.Response:
+        return web.json_response(daemon.get_topology())
+
+    async def handle_client_kick(request: web.Request) -> web.Response:
+        c_mac = normalize_mac(request.match_info["mac"])
+        body = await request.json() if request.can_read_body else {}
+        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+        snap = daemon._snapshots.get(dev_mac)
+        adapter = daemon._owner_by_mac.get(dev_mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
+        ok = await adapter.kick_client(snap, c_mac)
+        return web.json_response({"mac": c_mac, "ok": ok})
+
+    async def handle_client_block(request: web.Request) -> web.Response:
+        c_mac = normalize_mac(request.match_info["mac"])
+        body = await request.json() if request.can_read_body else {}
+        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+        blocked = bool(body.get("blocked", True))
+        c_ip = str(body.get("ip") or "") or None
+        snap = daemon._snapshots.get(dev_mac)
+        adapter = daemon._owner_by_mac.get(dev_mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
+        ok = await (adapter.block_client(snap, c_mac, c_ip) if blocked else adapter.unblock_client(snap, c_mac, c_ip))
+        return web.json_response({"mac": c_mac, "blocked": blocked, "ok": ok})
+
+    async def handle_client_rate_limit(request: web.Request) -> web.Response:
+        c_mac = normalize_mac(request.match_info["mac"])
+        body = await request.json() if request.can_read_body else {}
+        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+        down_kbps = int(body["down_kbps"]) if body.get("down_kbps") not in (None, "", 0) else None
+        up_kbps = int(body["up_kbps"]) if body.get("up_kbps") not in (None, "", 0) else None
+        c_ip = str(body.get("ip") or "") or None
+        snap = daemon._snapshots.get(dev_mac)
+        adapter = daemon._owner_by_mac.get(dev_mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
+        ok = await adapter.set_client_rate_limit(snap, c_mac, down_kbps=down_kbps, up_kbps=up_kbps, client_ip=c_ip)
+        return web.json_response({"mac": c_mac, "down_kbps": down_kbps, "up_kbps": up_kbps, "ok": ok})
+
+    async def handle_sync_bandwidth_profiles(_request: web.Request) -> web.Response:
+        try:
+            res = await daemon.sync_unifi_bandwidth_profiles()
+            return web.json_response(res)
+        except Exception as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     async def handle_rf_scan(request: web.Request) -> web.Response:
         mac = normalize_mac(request.match_info["mac"])
         snap = daemon._snapshots.get(mac)
@@ -764,9 +838,17 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_post("/api/devices/{mac}/check-update", handle_check_update)
     app.router.add_post("/api/devices/{mac}/start-update", handle_start_update)
     app.router.add_post("/api/devices/{mac}/locate", handle_locate_device)
+    app.router.add_get("/api/clients", handle_get_clients)
+    app.router.add_get("/api/topology", handle_get_topology)
+    app.router.add_post("/api/clients/{mac}/kick", handle_client_kick)
+    app.router.add_post("/api/clients/{mac}/block", handle_client_block)
+    app.router.add_post("/api/clients/{mac}/rate-limit", handle_client_rate_limit)
+    app.router.add_post("/api/sync/bandwidth-profiles", handle_sync_bandwidth_profiles)
+    app.router.add_post("/api/devices/{mac}/reboot", handle_reboot_device)
     app.router.add_post("/api/devices/{mac}/speedtest", handle_speedtest_device)
     app.router.add_post("/api/devices/{mac}/rf-scan", handle_rf_scan)
     app.router.add_post("/api/devices/{mac}/ports/{port_idx}/power-cycle", handle_port_power_cycle)
+    app.router.add_post("/api/devices/{mac}/ports/{port_idx}/toggle", handle_port_toggle)
     app.router.add_post("/api/test/{vendor}", handle_test_vendor)
     app.router.add_post("/api/import/preview", handle_import_preview)
     app.router.add_post("/api/import/apply", handle_import_apply)

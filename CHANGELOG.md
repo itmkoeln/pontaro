@@ -8,6 +8,13 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.31.0 (Build 37) — 2026-12-30 · *Milestone*
+**UniFi Bandwidth-Profile-Sync & 5 neue WebUI-Prozesse (Clients-Tab, Live-Topologie-SVG, Drawer-Reboot/Port-Toggle, NAT-Export & WAN-Sparkline)**
+- **UniFi Bandwidth-Profile-Sync:** Liest `rest/usergroup` & `rest/user` direkt aus dem UniFi Controller (`POST /api/sync/bandwidth-profiles`) und setzt Client-Bandbreitenlimits live auf MikroTik, Omada & OPNsense durch.
+- **Neuer Clients-Tab:** Live-Liste aller WLAN- & Kabel-Clients (`GET /api/clients`) mit 1-Klick **Kick**, **Block/Unblock** und **Limit (Down/Up Mbps)**.
+- **Neuer Live-Topologie-Tab:** Interaktive **SVG-Topologie-Grafik** (`GET /api/topology`) mit Link-Speed-Badges und Klick-zu-Detail-Drawer.
+- **Drawer, NAT & Dashboard:** Reboot-Button & Port-Enable/Disable-Toggle im Detail-Drawer, NAT/Port-Forwarding-Editor im Export-Tab, Live-WAN-Sparkline-SVG, Auto-Refresh-Pause und Sidebar-Security-Indikator (`Auth` / `HTTPS`).
+
 ## 1.30.0 (Build 36) — 2026-12-30 · *Milestone*
 **Vollausbau 1+2+3: Geräte-Drawer, Update/PoE-Buttons, MikroTik Port-Push, AP-Radio-Push, RF-Scan, NAT-Export, Prometheus, Alerts, Backup/Restore & HTTPS**
 - **WebUI-Komplettierung:** Firmware-Update-Buttons pro Gerät, UniFi-v9 Slide-Over Detail-Drawer (Live-Ports + PoE Power-Cycle, SFP-DDM, VPN, Port-Forwards, RF-Scan), MikroTik Port-Push (`/api/mikrotik/ports/apply`) im Port-Designer sowie Backup/Restore & Webhook-Alerting im UI.
