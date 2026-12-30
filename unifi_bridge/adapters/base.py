@@ -156,8 +156,34 @@ class ArpEntry:
 
 
 @dataclass
+class LldpNeighbor:
+    """Real LLDP/CDP/MNDP neighbor observed on a local device port."""
+
+    local_port_idx: int
+    local_port_name: str
+    chassis_id: str  # Lowercase colon-separated MAC of neighbor
+    port_id: str = "1"
+    port_desc: str = ""
+    system_name: str = ""
+    is_wired: bool = True
+
+
+@dataclass
+class UplinkInfo:
+    """Real upstream connection of a Switch or AP for UniFi Topology Map rendering."""
+
+    uplink_mac: str
+    uplink_remote_port: int | None = None
+    local_port_idx: int | None = None
+    speed_mbps: int = 1000
+    full_duplex: bool = True
+    type: str = "wire"
+    up: bool = True
+
+
+@dataclass
 class DeviceSnapshot:
-    vendor: str  # "opnsense" | "omada" | "mikrotik"
+    vendor: str  # "opnsense" | "omada" | "mikrotik" | "fritzbox"
     device_id: str  # Stable vendor-internal ID
     mac: str  # Lowercase colon-separated MAC used for UniFi Inform
     name: str
@@ -174,6 +200,8 @@ class DeviceSnapshot:
     ports: list[PortInfo] = field(default_factory=list)
     vaps: list[VapInfo] = field(default_factory=list)
     arp_table: list[ArpEntry] = field(default_factory=list)
+    lldp_neighbors: list[LldpNeighbor] = field(default_factory=list)
+    uplink: UplinkInfo | None = None
     gateway_health: GatewayHealth | None = None
     gateway_health_wan2: GatewayHealth | None = None
     update_status: UpdateStatus | None = None

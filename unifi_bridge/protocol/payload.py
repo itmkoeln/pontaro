@@ -115,6 +115,36 @@ def build_inform_payload(
     elif snapshot.role == DeviceRole.AP:
         _attach_ap_fields(payload, snapshot)
 
+    if snapshot.lldp_neighbors:
+        payload["lldp_table"] = [
+            {
+                "chassis_id": nb.chassis_id,
+                "is_wired": nb.is_wired,
+                "local_port_idx": nb.local_port_idx,
+                "local_port_name": nb.local_port_name,
+                "port_id": nb.port_id,
+                "port_desc": nb.port_desc or nb.system_name,
+                "system_name": nb.system_name,
+            }
+            for nb in snapshot.lldp_neighbors
+        ]
+
+    if snapshot.role != DeviceRole.GATEWAY and snapshot.uplink is not None:
+        up = snapshot.uplink
+        uplink_block: dict[str, Any] = {
+            "type": up.type,
+            "up": up.up,
+            "speed": up.speed_mbps,
+            "max_speed": up.speed_mbps,
+            "full_duplex": up.full_duplex,
+            "uplink_mac": up.uplink_mac,
+        }
+        if up.uplink_remote_port is not None:
+            uplink_block["uplink_remote_port"] = up.uplink_remote_port
+        if up.local_port_idx is not None:
+            uplink_block["port_idx"] = up.local_port_idx
+        payload["uplink"] = uplink_block
+
     return payload
 
 

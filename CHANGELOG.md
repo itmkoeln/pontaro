@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.25.0 (Build 31) — 2026-12-30 · *Milestone*
+**Echtes LLDP-, FDB- & Uplink-Topologie-Mapping für die UniFi Topologie-Grafik**
+- **Cross-Vendor Topologie-Korrelator** (`unifi_bridge/topology.py`): Verbindet echte MikroTik-Nachbarn (`/rest/ip/neighbor`), Omada-Uplink-Metadaten (`uplinkMac` / `uplinkPort`) und Switch-FDBs (`mac_table`) per BFS ab dem Gateway zu einer sauberen Hierarchie (`Gateway → Core-Switch → Access-Switch → AP`), inkl. Kanonisierung von Interface-MACs (z. B. OPNsense `vmx2` → Inform-MAC).
+- **UniFi Inform `lldp_table` & Switch/AP `uplink`:** Übermittelt `lldp_table` und `uplink` (`uplink_mac`, `uplink_remote_port`, `port_idx`, `speed`) im Inform-Payload für eine vollständig nutzbare UniFi Topologie-Grafik.
+- **OmadaAdapter Parität:** Natives `check_update()` und `set_port_poe()` ergänzt.
+
 ## 1.24.0 (Build 30) — 2026-12-29 · *Milestone*
 **Vollständiger AVM FRITZ!Box Katalog (25 Modelle: Glasfaser, DSL, Kabel, Mobilfunk & Netzwerk)**
 - **25 AVM FRITZ!Box Hardware-Profile** über alle 5 Anschlussarten:

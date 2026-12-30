@@ -16,6 +16,7 @@ from unifi_bridge.config import BridgeConfig, normalize_mac, save_runtime_config
 from unifi_bridge.db import Database
 from unifi_bridge.protocol.client import ControllerCommand, UnifiInformClient
 from unifi_bridge.protocol.state import StateStore
+from unifi_bridge.topology import correlate_topology
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,11 @@ class BridgeDaemon:
         for snap in snapshots:
             self._snapshots[snap.mac] = snap
             self._owner_by_mac[snap.mac] = managed.adapter
+
+        # Correlate real LLDP, Omada uplink, and Switch FDB topology across all live devices
+        correlate_topology(self._snapshots)
+
+        for snap in snapshots:
             enabled = self.is_device_enabled(snap.mac)
             if self.database is not None:
                 try:

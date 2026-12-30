@@ -12,10 +12,12 @@ from unifi_bridge.adapters.base import (
     DeviceRole,
     DeviceSnapshot,
     InterfaceInfo,
+    LldpNeighbor,
     PortInfo,
     SfpInfo,
     StationInfo,
     SystemStats,
+    UplinkInfo,
     UpdateStatus,
     VapInfo,
     VendorAdapter,
@@ -328,6 +330,55 @@ class OmadaAdapter(VendorAdapter):
                 vaps = self._build_ap_vaps(dev_mac, wireless_by_ap.get(dev_mac, []))
 
             uplink_speed = ap_profile.uplink_speed_mbps if ap_profile else 1000
+
+            # Extract real uplink topology metadata from Omada device payload
+            uplink_info: UplinkInfo | None = None
+            lldp_neighbors: list[LldpNeighbor] = []
+            uplink_obj = dev.get("uplink") if isinstance(dev.get("uplink"), dict) else {}
+            raw_up_mac = (
+                dev.get("uplinkDeviceMac")
+                or dev.get("uplinkMac")
+                or uplink_obj.get("mac")
+                or uplink_obj.get("uplinkMac")
+            )
+            if raw_up_mac:
+                try:
+                    up_mac = normalize_mac(str(raw_up_mac))
+                    if up_mac != dev_mac:
+                        raw_remote_port = (
+                            dev.get("uplinkPort")
+                            or dev.get("uplinkPortIdx")
+                            or uplink_obj.get("port")
+                        )
+                        remote_port = _parse_int(raw_remote_port) or None
+                        local_up_port = next((p.port_idx for p in ports if p.is_uplink), 1 if role == DeviceRole.AP else None)
+                        up_speed = _omada_speed_mbps(
+                            dev.get("uplinkSpeed") or uplink_obj.get("linkSpeed") or uplink_speed
+                        )
+                        uplink_info = UplinkInfo(
+                            uplink_mac=up_mac,
+                            uplink_remote_port=remote_port,
+                            local_port_idx=local_up_port,
+                            speed_mbps=up_speed or uplink_speed,
+                            full_duplex=True,
+                            type="wire",
+                            up=True,
+                        )
+                        up_name = str(dev.get("uplinkName") or uplink_obj.get("name") or "")
+                        lldp_neighbors.append(
+                            LldpNeighbor(
+                                local_port_idx=local_up_port or 1,
+                                local_port_name=f"Port {local_up_port}" if local_up_port else "eth0",
+                                chassis_id=up_mac,
+                                port_id=str(remote_port or 1),
+                                port_desc=up_name,
+                                system_name=up_name,
+                                is_wired=True,
+                            )
+                        )
+                except ValueError:
+                    pass
+
             snapshots.append(
                 DeviceSnapshot(
                     vendor=self.vendor_name,
@@ -361,6 +412,8 @@ class OmadaAdapter(VendorAdapter):
                     ],
                     ports=ports,
                     vaps=vaps,
+                    lldp_neighbors=lldp_neighbors,
+                    uplink=uplink_info,
                 )
             )
 
@@ -438,6 +491,7 @@ class OmadaAdapter(VendorAdapter):
                     enable=not bool(p.get("disable", False)),
                     speed_mbps=speed_mbps if is_up else 0,
                     full_duplex=p.get("duplex", 2) != 1,
+                    is_uplink=bool(p.get("isUplink") or p.get("uplink")),
                     media=media,
                     rx_bytes=_parse_int(p.get("rx") or p.get("rxBytes")),
                     tx_bytes=_parse_int(p.get("tx") or p.get("txBytes")),
@@ -593,6 +647,33 @@ class OmadaAdapter(VendorAdapter):
         if isinstance(data, dict) and data.get("errorCode", 0) != 0:
             raise RuntimeError(f"Omada port config failed: {data.get('msg') or data}")
         return data.get("result", data) if isinstance(data, dict) else {"ok": True}
+
+    async def set_port_poe(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        """Toggle PoE output on an Omada switch port directly via Omada API."""
+        port_name = next((p.name for p in device.ports if p.port_idx == port_idx), f"Port {port_idx}")
+        await self.apply_switch_port_config(
+            device.mac,
+            port_idx,
+            name=port_name,
+            poe_enable=enabled,
+        )
+        return True
+
+    async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:
+        """Query live Omada device status for firmware upgrade availability."""
+        omada_mac = _to_omada_mac(device.mac)
+        prefix = self._site_prefix()
+        raw = await self._api_get(f"{prefix}/devices/{omada_mac}")
+        info = raw if isinstance(raw, dict) else {}
+        available = bool(info.get("needUpgrade"))
+        latest = str(info.get("latestFirmwareVersion") or info.get("firmwareVersion") or "")
+        upgrading = _parse_int(info.get("status")) in (17, 18)
+        return UpdateStatus(
+            available=available,
+            current_version=device.firmware_version,
+            latest_version=latest,
+            upgrading=upgrading,
+        )
 
     async def start_update(self, device: DeviceSnapshot) -> bool:
         omada_mac = _to_omada_mac(device.mac)

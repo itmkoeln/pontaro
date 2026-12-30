@@ -433,6 +433,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Longest-Match-Erkennung für verschachtelte Modellnamen (z. B. 5690 XGS / 5690 Pro vor 5690, 7590 AX vor 7590) sowie neuer Endpunkt GET /api/fritzbox/profiles und gruppiertes <optgroup>-Dropdown in der WebUI.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=25,
+        fix=0,
+        build=31,
+        date="2026-12-30",
+        kind="milestone",
+        title="Echtes LLDP-, FDB- & Uplink-Topologie-Mapping für die UniFi Topologie-Grafik",
+        changes=(
+            "Neuer herstellerübergreifender Topologie-Korrelator (topology.py): verknüpft reale MikroTik LLDP-/CDP-/MNDP-Nachbarn (/rest/ip/neighbor), Omada uplinkMac/uplinkPort-Daten und Switch-FDBs (mac_table) zu einer kanonischen Gateway → Core-Switch → Access-Switch → AP-Hierarchie.",
+            "UniFi Inform Payload (payload.py) um lldp_table und Switch/AP-uplink (uplink_mac, uplink_remote_port, port_idx) erweitert.",
+            "OmadaAdapter um natives check_update() und set_port_poe() ergänzt.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

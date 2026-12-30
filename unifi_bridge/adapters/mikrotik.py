@@ -15,6 +15,7 @@ from unifi_bridge.adapters.base import (
     DeviceRole,
     DeviceSnapshot,
     InterfaceInfo,
+    LldpNeighbor,
     PortInfo,
     SfpInfo,
     StationInfo,
@@ -166,6 +167,7 @@ class MikrotikAdapter(VendorAdapter):
         bridge_hosts_raw = await self._try_get("/rest/interface/bridge/host") or []
         bridge_ports_raw = await self._try_get("/rest/interface/bridge/port") or []
         bridge_vlans_raw = await self._try_get("/rest/interface/bridge/vlan") or []
+        neighbors_raw = await self._try_get("/rest/ip/neighbor") or []
         arp_raw = await self._try_get("/rest/ip/arp") or []
         dhcp_raw = await self._try_get("/rest/ip/dhcp-server/lease") or []
 
@@ -417,6 +419,48 @@ class MikrotikAdapter(VendorAdapter):
                     )
                 )
 
+        # Build real LLDP/CDP/MNDP neighbor table from /rest/ip/neighbor
+        port_idx_by_name = {p.name: p.port_idx for p in ports}
+        lldp_neighbors: list[LldpNeighbor] = []
+        seen_lldp: set[tuple[int, str]] = set()
+        for nb in neighbors_raw if isinstance(neighbors_raw, list) else []:
+            if not isinstance(nb, dict):
+                continue
+            raw_nb_mac = nb.get("mac-address")
+            if not raw_nb_mac:
+                continue
+            try:
+                nb_mac = normalize_mac(str(raw_nb_mac))
+            except ValueError:
+                continue
+            raw_if = str(nb.get("interface") or "")
+            # RouterOS often reports "bridge,sfp-sfpplus1" — find the physical port segment
+            matched_port_name = ""
+            matched_port_idx = 0
+            for seg in [s.strip() for s in raw_if.split(",") if s.strip()]:
+                if seg in port_idx_by_name:
+                    matched_port_name = seg
+                    matched_port_idx = port_idx_by_name[seg]
+                    break
+            if not matched_port_idx:
+                matched_port_idx = 1
+                matched_port_name = raw_if.split(",")[-1].strip() or "eth0"
+            dedup_key = (matched_port_idx, nb_mac)
+            if dedup_key in seen_lldp:
+                continue
+            seen_lldp.add(dedup_key)
+            lldp_neighbors.append(
+                LldpNeighbor(
+                    local_port_idx=matched_port_idx,
+                    local_port_name=matched_port_name,
+                    chassis_id=nb_mac,
+                    port_id=str(nb.get("interface-name") or "1"),
+                    port_desc=str(nb.get("platform") or nb.get("identity") or ""),
+                    system_name=str(nb.get("identity") or ""),
+                    is_wired=True,
+                )
+            )
+
         # Build VAPs if WiFi/Wireless interfaces exist
         vaps = self._build_vaps(
             wifi_ifaces if isinstance(wifi_ifaces, list) else [],
@@ -472,6 +516,7 @@ class MikrotikAdapter(VendorAdapter):
                 ports=ports,
                 vaps=vaps,
                 arp_table=arp_table,
+                lldp_neighbors=lldp_neighbors,
             )
         ]
 
