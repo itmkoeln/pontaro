@@ -892,3 +892,29 @@ class OmadaAdapter(VendorAdapter):
         logger.warning("Executing real Omada online upgrade on %s (%s)", device.name, omada_mac)
         await self._api_post(path)
         return True
+
+    async def set_ap_radio(
+        self,
+        device: DeviceSnapshot,
+        *,
+        radio: str,
+        channel: int | None = None,
+        tx_power_dbm: int | None = None,
+    ) -> bool:
+        """Push AP radio channel / TX-power override to an Omada EAP."""
+        omada_mac = _to_omada_mac(device.mac)
+        prefix = self._site_prefix()
+        headers = await self._ensure_auth()
+        key = {"ng": "radioSetting2g", "na": "radioSetting5g", "6e": "radioSetting6g"}.get(radio, "radioSetting5g")
+        radio_cfg: dict[str, Any] = {}
+        if channel is not None:
+            radio_cfg["channel"] = int(channel)
+        if tx_power_dbm is not None:
+            radio_cfg["txPowerLevel"] = 3  # custom
+            radio_cfg["txPower"] = int(tx_power_dbm)
+        if not radio_cfg:
+            return False
+        resp = await self._http.patch(f"{prefix}/aps/{omada_mac}", json={key: radio_cfg}, headers=headers)
+        resp.raise_for_status()
+        logger.info("Updated Omada AP %s %s=%s", device.name, key, radio_cfg)
+        return True

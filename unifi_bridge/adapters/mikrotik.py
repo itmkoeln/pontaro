@@ -16,6 +16,7 @@ from unifi_bridge.adapters.base import (
     DeviceSnapshot,
     InterfaceInfo,
     LldpNeighbor,
+    NeighborApInfo,
     PortInfo,
     SfpInfo,
     StationInfo,
@@ -1062,3 +1063,85 @@ class MikrotikAdapter(VendorAdapter):
         except httpx.RemoteProtocolError:
             pass
         return True
+
+    async def set_ap_radio(
+        self,
+        device: DeviceSnapshot,
+        *,
+        radio: str,
+        channel: int | None = None,
+        tx_power_dbm: int | None = None,
+    ) -> bool:
+        """Push channel / TX-power override to a MikroTik RouterOS WiFi interface."""
+        wifi_ifaces = await self._try_get("/rest/interface/wifi")
+        endpoint = "/rest/interface/wifi"
+        if wifi_ifaces is None:
+            wifi_ifaces = await self._try_get("/rest/interface/wireless") or []
+            endpoint = "/rest/interface/wireless"
+        if not isinstance(wifi_ifaces, list):
+            return False
+        for wif in wifi_ifaces:
+            if not isinstance(wif, dict) or not wif.get(".id"):
+                continue
+            freq = _parse_int(wif.get("channel.frequency") or wif.get("frequency"), 5180)
+            w_radio, _ = _freq_to_radio_and_channel(freq)
+            if w_radio != radio:
+                continue
+            patch: dict[str, str] = {}
+            if channel is not None:
+                target_freq = (2407 + channel * 5) if radio == "ng" else (5000 + channel * 5)
+                if endpoint.endswith("/wifi"):
+                    patch["channel.frequency"] = str(target_freq)
+                else:
+                    patch["frequency"] = str(target_freq)
+            if tx_power_dbm is not None:
+                if endpoint.endswith("/wifi"):
+                    patch["configuration.tx-power"] = str(tx_power_dbm)
+                else:
+                    patch["tx-power"] = str(tx_power_dbm)
+            if patch:
+                resp = await self._http.patch(f"{endpoint}/{wif['.id']}", json=patch)
+                resp.raise_for_status()
+                logger.info("Updated MikroTik %s radio %s (%s)", device.name, radio, patch)
+                return True
+        return False
+
+    async def run_rf_scan(self, device: DeviceSnapshot) -> list[NeighborApInfo]:
+        """Execute an on-demand RF scan on MikroTik WiFi/Wireless interfaces."""
+        wifi_ifaces = await self._try_get("/rest/interface/wifi")
+        scan_ep = "/rest/interface/wifi/scan"
+        if wifi_ifaces is None:
+            wifi_ifaces = await self._try_get("/rest/interface/wireless") or []
+            scan_ep = "/rest/interface/wireless/scan"
+        results: list[NeighborApInfo] = []
+        for wif in (wifi_ifaces if isinstance(wifi_ifaces, list) else []):
+            if not isinstance(wif, dict) or _parse_bool(wif.get("disabled")) or not wif.get("name"):
+                continue
+            try:
+                resp = await self._http.post(scan_ep, json={"number": str(wif["name"]), "duration": "3s"})
+                if resp.status_code != 200:
+                    continue
+                rows = resp.json()
+                for row in (rows if isinstance(rows, list) else []):
+                    if not isinstance(row, dict) or not row.get("address"):
+                        continue
+                    try:
+                        bssid = normalize_mac(str(row["address"]))
+                    except ValueError:
+                        continue
+                    freq = _parse_int(str(row.get("channel") or row.get("frequency") or "2412").split("/")[0], 2412)
+                    r_band, ch = _freq_to_radio_and_channel(freq)
+                    results.append(
+                        NeighborApInfo(
+                            bssid=bssid,
+                            essid=str(row.get("ssid") or ""),
+                            channel=ch,
+                            freq_mhz=freq,
+                            rssi=_parse_int(row.get("sig") or row.get("signal"), -75),
+                            security=str(row.get("security") or "wpa2").lower(),
+                            radio=r_band,
+                        )
+                    )
+            except Exception as exc:
+                logger.debug("MikroTik RF scan on %s failed: %s", wif.get("name"), exc)
+        return results

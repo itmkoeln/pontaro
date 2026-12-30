@@ -7,10 +7,11 @@ from typing import Any
 
 import httpx
 
+from unifi_bridge.adapters.fritzbox import FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
 from unifi_bridge.adapters.omada import OmadaAdapter
 from unifi_bridge.adapters.opnsense import OpnsenseAdapter
-from unifi_bridge.config import BridgeConfig, MikrotikDeviceConfig
+from unifi_bridge.config import BridgeConfig, FritzboxDeviceConfig, MikrotikDeviceConfig
 from unifi_bridge.importer import extract_mikrotik_config, extract_omada_config, extract_opnsense_config
 from unifi_bridge.protocol.controller_api import UnifiControllerApiClient
 
@@ -97,11 +98,13 @@ async def apply_export_to_vendor(
     *,
     networks: list[dict[str, Any]],
     wlans: list[dict[str, Any]],
+    port_forwards: list[dict[str, Any]] | None = None,
     http_client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
-    """Push selected UniFi VLANs & WLANs live to OPNsense, MikroTik RouterOS, or TP-Link Omada."""
+    """Push selected UniFi VLANs, WLANs & Port-Forwards live to OPNsense, MikroTik, Omada, or FRITZ!Box."""
     created_nets: list[str] = []
     created_wlans: list[str] = []
+    created_port_forwards: list[str] = []
     errors: list[str] = []
 
     if target_id == "opnsense":
@@ -130,6 +133,28 @@ async def apply_export_to_vendor(
                     errors.append(f"OPNsense VLAN {vid}: {exc}")
             if created_nets:
                 await adapter._http.post("/api/interfaces/vlan_settings/reconfigure", json={})
+            for pf in (port_forwards or []):
+                try:
+                    resp = await adapter._http.post(
+                        "/api/firewall/d_nat/add_rule",
+                        json={
+                            "rule": {
+                                "enabled": "1",
+                                "interface": parent_if,
+                                "protocol": str(pf.get("protocol") or "tcp").upper(),
+                                "destination_port": str(pf.get("external_port") or ""),
+                                "target": str(pf.get("internal_ip") or ""),
+                                "local_port": str(pf.get("internal_port") or pf.get("external_port") or ""),
+                                "descr": str(pf.get("name") or "Pontaro-NAT"),
+                            }
+                        },
+                    )
+                    resp.raise_for_status()
+                    created_port_forwards.append(str(pf.get("name") or pf.get("external_port")))
+                except Exception as exc:
+                    errors.append(f"OPNsense NAT {pf.get('name')}: {exc}")
+            if created_port_forwards:
+                await adapter._http.post("/api/firewall/filter/apply", json={})
         finally:
             await adapter.close()
 
@@ -226,6 +251,35 @@ async def apply_export_to_vendor(
                         errors.append(f"Omada WLAN {ssid}: {exc}")
         finally:
             await adapter.close()
+    elif target_id.startswith("fritzbox:"):
+        fb_name = target_id.split(":", 1)[1]
+        fb_cfg: FritzboxDeviceConfig | None = next((f for f in config.fritzbox if f.name == fb_name), None)
+        if fb_cfg is None:
+            raise ValueError(f"Unbekanntes FRITZ!Box-Ziel: {fb_name}")
+        adapter = FritzboxAdapter(fb_cfg, http_client=http_client)
+        try:
+            for pf in (port_forwards or []):
+                try:
+                    await adapter._soap_call(
+                        "/upnp/control/wanipconnection1",
+                        "urn:dslforum-org:service:WANIPConnection:1",
+                        "AddPortMapping",
+                        {
+                            "NewRemoteHost": "",
+                            "NewExternalPort": str(pf.get("external_port") or ""),
+                            "NewProtocol": str(pf.get("protocol") or "TCP").upper(),
+                            "NewInternalPort": str(pf.get("internal_port") or pf.get("external_port") or ""),
+                            "NewInternalClient": str(pf.get("internal_ip") or ""),
+                            "NewEnabled": "1",
+                            "NewPortMappingDescription": str(pf.get("name") or "Pontaro-NAT"),
+                            "NewLeaseDuration": "0",
+                        },
+                    )
+                    created_port_forwards.append(str(pf.get("name") or pf.get("external_port")))
+                except Exception as exc:
+                    errors.append(f"FRITZ!Box NAT {pf.get('name')}: {exc}")
+        finally:
+            await adapter.close()
     else:
         raise ValueError(f"Unbekanntes Export-Ziel: {target_id}")
 
@@ -233,5 +287,6 @@ async def apply_export_to_vendor(
         "target": target_id,
         "created_networks": created_nets,
         "created_wlans": created_wlans,
+        "created_port_forwards": created_port_forwards,
         "errors": errors,
     }

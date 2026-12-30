@@ -6,6 +6,7 @@ import base64
 import copy
 import hmac
 import logging
+import ssl
 import time
 from pathlib import Path
 from typing import Any
@@ -527,6 +528,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                 target,
                 networks=list(body.get("networks") or []),
                 wlans=list(body.get("wlans") or []),
+                port_forwards=list(body.get("port_forwards") or []),
             )
             if daemon.database is not None:
                 await daemon.database.log_event(
@@ -574,6 +576,42 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             }
         )
 
+    async def handle_mikrotik_ports_apply(request: web.Request) -> web.Response:
+        """Push validated switch port plan (enable, PoE, PVID, tagged VLANs) live to a MikroTik RouterOS switch."""
+        body = await request.json()
+        model_key = str(body.get("model_key") or "")
+        switch_mac = str(body.get("switch_mac") or "").strip()
+        ports = body.get("ports") or []
+        profile = _all_switch_profiles().get(model_key)
+        if profile is None or profile.vendor != "mikrotik":
+            return web.json_response({"error": f"Ungültiges MikroTik-Modell: {model_key}"}, status=400)
+        validation = validate_port_plan(profile, ports)
+        if not validation["valid"]:
+            return web.json_response({"error": "Port-Plan ungültig", "validation": validation}, status=422)
+        target_mac = normalize_mac(switch_mac) if switch_mac else None
+        snap = daemon._snapshots.get(target_mac) if target_mac else None
+        adapter = daemon._owner_by_mac.get(target_mac) if target_mac else None
+        if snap is None or not isinstance(adapter, MikrotikAdapter):
+            return web.json_response(
+                {"error": f"Kein aktiver MikroTik-Adapter für Switch-MAC '{switch_mac}' gefunden."},
+                status=400,
+            )
+        applied = 0
+        for p in ports:
+            idx = int(p["port_idx"])
+            await adapter.set_port_enabled(snap, idx, not bool(p.get("disable", False)))
+            if p.get("poe_enable") is not None:
+                await adapter.set_port_poe(snap, idx, bool(p.get("poe_enable")))
+            if p.get("pvid") is not None or p.get("tagged_vlans"):
+                await adapter.set_port_vlan(
+                    snap,
+                    idx,
+                    pvid=int(p["pvid"]) if p.get("pvid") is not None else None,
+                    tagged_vlans=[int(v) for v in (p.get("tagged_vlans") or [])] or None,
+                )
+            applied += 1
+        return web.json_response({"ok": True, "vendor": "mikrotik", "applied": applied, "validation": validation})
+
     async def handle_port_power_cycle(request: web.Request) -> web.Response:
         mac = normalize_mac(request.match_info["mac"])
         port_idx = int(request.match_info["port_idx"])
@@ -584,9 +622,135 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         ok = await adapter.power_cycle_port(snap, port_idx)
         return web.json_response({"mac": mac, "port_idx": port_idx, "ok": ok})
 
+    async def handle_rf_scan(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        results = await adapter.run_rf_scan(snap)
+        snap.scan_table = results
+        return web.json_response(
+            {
+                "mac": mac,
+                "count": len(results),
+                "neighbors": [
+                    {"bssid": n.bssid, "essid": n.essid, "channel": n.channel, "rssi": n.rssi, "radio": n.radio}
+                    for n in results
+                ],
+            }
+        )
+
+    async def handle_prometheus_metrics(_request: web.Request) -> web.Response:
+        """Real Prometheus exposition format (/metrics) for Grafana long-term graphs."""
+        lines: list[str] = [
+            "# HELP pontaro_devices_total Total managed devices discovered by Pontaro",
+            "# TYPE pontaro_devices_total gauge",
+            f"pontaro_devices_total {len(daemon._snapshots)}",
+            "# HELP pontaro_device_cpu_percent Device CPU utilization percent",
+            "# TYPE pontaro_device_cpu_percent gauge",
+            "# HELP pontaro_device_mem_percent Device memory utilization percent",
+            "# TYPE pontaro_device_mem_percent gauge",
+            "# HELP pontaro_device_temp_celsius Device temperature in Celsius",
+            "# TYPE pontaro_device_temp_celsius gauge",
+            "# HELP pontaro_wan_rx_bps Gateway WAN receive throughput in bits/s",
+            "# TYPE pontaro_wan_rx_bps gauge",
+            "# HELP pontaro_wan_tx_bps Gateway WAN transmit throughput in bits/s",
+            "# TYPE pontaro_wan_tx_bps gauge",
+            "# HELP pontaro_wan_latency_ms Gateway WAN latency in milliseconds",
+            "# TYPE pontaro_wan_latency_ms gauge",
+            "# HELP pontaro_port_poe_watts Switch port PoE power draw in Watts",
+            "# TYPE pontaro_port_poe_watts gauge",
+            "# HELP pontaro_sfp_rx_power_dbm SFP optical RX power in dBm",
+            "# TYPE pontaro_sfp_rx_power_dbm gauge",
+            "# HELP pontaro_wireless_clients Active wireless clients per AP",
+            "# TYPE pontaro_wireless_clients gauge",
+        ]
+        for snap in daemon._snapshots.values():
+            lbl = f'vendor="{snap.vendor}",name="{snap.name}",mac="{snap.mac}",model="{snap.unifi_model}"'
+            lines.append(f"pontaro_device_cpu_percent{{{lbl}}} {snap.sys_stats.cpu_pct:.1f}")
+            lines.append(f"pontaro_device_mem_percent{{{lbl}}} {snap.sys_stats.mem_pct:.1f}")
+            if snap.sys_stats.temperature_c is not None:
+                lines.append(f"pontaro_device_temp_celsius{{{lbl}}} {snap.sys_stats.temperature_c:.1f}")
+            wan_if = next((i for i in snap.interfaces if i.is_wan), None)
+            if wan_if is not None:
+                lines.append(f"pontaro_wan_rx_bps{{{lbl}}} {wan_if.rx_bytes_r * 8:.1f}")
+                lines.append(f"pontaro_wan_tx_bps{{{lbl}}} {wan_if.tx_bytes_r * 8:.1f}")
+            if snap.gateway_health is not None:
+                lines.append(f"pontaro_wan_latency_ms{{{lbl}}} {snap.gateway_health.latency_ms:.2f}")
+            if snap.vaps:
+                sta_cnt = sum(len(v.stations) for v in snap.vaps)
+                lines.append(f"pontaro_wireless_clients{{{lbl}}} {sta_cnt}")
+            for p in snap.ports:
+                plbl = f'{lbl},port="{p.name}"'
+                if p.poe_capable:
+                    lines.append(f"pontaro_port_poe_watts{{{plbl}}} {p.poe_power_w:.2f}")
+                if p.sfp and p.sfp.present and p.sfp.rx_power_dbm is not None:
+                    lines.append(f"pontaro_sfp_rx_power_dbm{{{plbl}}} {p.sfp.rx_power_dbm:.2f}")
+        return web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
+
+    async def handle_backup(_request: web.Request) -> web.Response:
+        """Download full Pontaro JSON backup (config + UniFi adoption states)."""
+        states = {
+            mac: {
+                "mac": st.mac,
+                "authkey": st.authkey,
+                "adopted": st.adopted,
+                "cfgversion": st.cfgversion,
+                "bootid": st.bootid,
+                "inform_url": st.inform_url,
+            }
+            for mac, st in daemon.state_store.all_states().items()
+        }
+        bundle = {
+            "app": APP_NAME,
+            "version": FULL_VERSION,
+            "exported_at": int(time.time()),
+            "config": daemon.config.model_dump(mode="json"),
+            "adoption_states": states,
+        }
+        return web.json_response(
+            bundle,
+            headers={"Content-Disposition": 'attachment; filename="pontaro-backup.json"'},
+        )
+
+    async def handle_restore(request: web.Request) -> web.Response:
+        """Restore Pontaro config & UniFi adoption states from a JSON backup."""
+        body = await request.json()
+        raw_cfg = body.get("config")
+        if not isinstance(raw_cfg, dict):
+            return web.json_response({"error": "Ungültiges Backup: Feld 'config' fehlt"}, status=400)
+        try:
+            new_cfg = BridgeConfig.model_validate(raw_cfg)
+        except ValidationError as exc:
+            return web.json_response({"error": "Konfigurationsfehler im Backup", "details": exc.errors()}, status=400)
+
+        await daemon.reload_config(new_cfg)
+        restored_states = 0
+        raw_states = body.get("adoption_states") or {}
+        if isinstance(raw_states, dict):
+            for mac, st_data in raw_states.items():
+                if not isinstance(st_data, dict):
+                    continue
+                st = daemon.state_store.get_or_create(normalize_mac(mac))
+                st.authkey = str(st_data.get("authkey") or st.authkey)
+                st.adopted = bool(st_data.get("adopted", st.adopted))
+                st.cfgversion = str(st_data.get("cfgversion") or st.cfgversion)
+                st.bootid = int(st_data.get("bootid") or st.bootid)
+                if st_data.get("inform_url"):
+                    st.inform_url = str(st_data["inform_url"])
+                daemon.state_store.save()
+                if daemon.database is not None:
+                    await daemon.database.upsert_state(st)
+                restored_states += 1
+        return web.json_response({"status": "restored", "restored_states": restored_states})
+
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
+    app.router.add_get("/metrics", handle_prometheus_metrics)
     app.router.add_get("/status", handle_status)
+    app.router.add_get("/api/backup", handle_backup)
+    app.router.add_post("/api/restore", handle_restore)
     app.router.add_get("/api/version", handle_version)
     app.router.add_get("/api/changelog", handle_changelog)
     app.router.add_get("/api/events", handle_events)
@@ -601,6 +765,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_post("/api/devices/{mac}/start-update", handle_start_update)
     app.router.add_post("/api/devices/{mac}/locate", handle_locate_device)
     app.router.add_post("/api/devices/{mac}/speedtest", handle_speedtest_device)
+    app.router.add_post("/api/devices/{mac}/rf-scan", handle_rf_scan)
     app.router.add_post("/api/devices/{mac}/ports/{port_idx}/power-cycle", handle_port_power_cycle)
     app.router.add_post("/api/test/{vendor}", handle_test_vendor)
     app.router.add_post("/api/import/preview", handle_import_preview)
@@ -611,6 +776,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_get("/api/fritzbox/profiles", handle_fritzbox_profiles)
     app.router.add_post("/api/omada/ports/validate", handle_omada_ports_validate)
     app.router.add_post("/api/omada/ports/apply", handle_omada_ports_apply)
+    app.router.add_post("/api/mikrotik/ports/apply", handle_mikrotik_ports_apply)
     return app
 
 
@@ -625,9 +791,14 @@ class ApiServer:
             return
         self._runner = web.AppRunner(self._app)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, self._config.host, self._config.port)
+        ssl_ctx: ssl.SSLContext | None = None
+        if self._config.tls_certfile and self._config.tls_keyfile:
+            ssl_ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+            ssl_ctx.load_cert_chain(self._config.tls_certfile, self._config.tls_keyfile)
+        site = web.TCPSite(self._runner, self._config.host, self._config.port, ssl_context=ssl_ctx)
         await site.start()
-        logger.info("WebUI & Status API listening on http://%s:%d", self._config.host, self._config.port)
+        scheme = "https" if ssl_ctx else "http"
+        logger.info("WebUI & Status API listening on %s://%s:%d", scheme, self._config.host, self._config.port)
 
     async def stop(self) -> None:
         if self._runner is not None:

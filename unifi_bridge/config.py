@@ -84,6 +84,22 @@ class ApiServerConfig(BaseModel):
         default=None,
         description="Optional HTTP Basic Auth password for WebUI/API (env: PONTARO_ADMIN_PASS)",
     )
+    tls_certfile: str | None = Field(
+        default=None,
+        description="Optional TLS certificate PEM path for native HTTPS on port 8090 (env: API_TLS_CERTFILE)",
+    )
+    tls_keyfile: str | None = Field(
+        default=None,
+        description="Optional TLS private key PEM path for native HTTPS on port 8090 (env: API_TLS_KEYFILE)",
+    )
+
+
+class AlertConfig(BaseModel):
+    enabled: bool = False
+    webhook_url: str | None = Field(
+        default=None,
+        description="Webhook URL for Discord, Slack, Gotify, or generic HTTP POST alerts (env: ALERT_WEBHOOK_URL)",
+    )
 
 
 class OpnsenseConfig(BaseModel):
@@ -182,7 +198,7 @@ class FritzboxDeviceConfig(BaseModel):
     password: str = ""
     verify_ssl: bool = False
     role: Literal["auto", "gateway", "ap", "switch"] = "auto"
-    model_hint: Literal["auto", "5690 Pro", "6850 5G", "6850 LTE"] = "auto"
+    model_hint: str = "auto"
     mac: str | None = Field(
         default=None,
         description="Optional override MAC address for UniFi adoption",
@@ -211,6 +227,7 @@ class BridgeConfig(BaseModel):
     )
     unifi: UnifiConfig
     api: ApiServerConfig = Field(default_factory=ApiServerConfig)
+    alerts: AlertConfig = Field(default_factory=AlertConfig)
     opnsense: OpnsenseConfig | None = None
     omada: OmadaConfig | None = None
     mikrotik: list[MikrotikDeviceConfig] = Field(default_factory=list)
@@ -388,6 +405,12 @@ def default_bootstrap_config() -> BridgeConfig:
             port=int(os.environ.get("API_PORT", "8090")),
             admin_username=os.environ.get("PONTARO_ADMIN_USER") or None,
             admin_password=os.environ.get("PONTARO_ADMIN_PASS") or None,
+            tls_certfile=os.environ.get("API_TLS_CERTFILE") or None,
+            tls_keyfile=os.environ.get("API_TLS_KEYFILE") or None,
+        ),
+        alerts=AlertConfig(
+            enabled=bool(os.environ.get("ALERT_WEBHOOK_URL", "").strip()),
+            webhook_url=os.environ.get("ALERT_WEBHOOK_URL", "").strip() or None,
         ),
     )
 

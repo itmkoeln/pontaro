@@ -365,6 +365,21 @@ class VendorAdapter(ABC):
         """Trigger a real WAN speedtest on the device if supported."""
         return None
 
+    async def set_ap_radio(
+        self,
+        device: DeviceSnapshot,
+        *,
+        radio: str,
+        channel: int | None = None,
+        tx_power_dbm: int | None = None,
+    ) -> bool:
+        """Push AP radio channel / TX power override from UniFi Controller to vendor AP."""
+        return False
+
+    async def run_rf_scan(self, device: DeviceSnapshot) -> list[NeighborApInfo]:
+        """Run an on-demand RF environment scan for neighboring APs (UniFi scan_table)."""
+        return list(device.scan_table)
+
     async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
         """Blink device status LED / locate beacon if supported."""
         return False

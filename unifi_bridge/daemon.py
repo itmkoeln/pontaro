@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
 from unifi_bridge.adapters.base import DeviceSnapshot, VendorAdapter
 from unifi_bridge.adapters.fritzbox import FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
@@ -45,6 +47,7 @@ class BridgeDaemon:
         self._client_counters: dict[tuple[str, str], tuple[float, int, int]] = {}
         self._port_counters: dict[tuple[str, int], tuple[float, int, int, int, int]] = {}
         self._locating_macs: set[str] = set()
+        self._alert_last_sent: dict[str, float] = {}
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -227,6 +230,12 @@ class BridgeDaemon:
             self._adapter_errors.pop(managed.name, None)
         except Exception as exc:
             self._adapter_errors[managed.name] = str(exc)
+            await self.dispatch_alert(
+                "adapter_error",
+                f"Adapter {managed.name} fehlgeschlagen: {exc}",
+                level="ERROR",
+                vendor=managed.name.split(":")[0],
+            )
             raise
         seen_macs = {snap.mac for snap in snapshots}
         # Prune stale snapshots that were previously owned by this adapter but removed
@@ -249,6 +258,16 @@ class BridgeDaemon:
 
         for snap in snapshots:
             snap.locating = snap.mac in self._locating_macs
+            # Check SFP RX-fault conditions for proactive webhook alerting
+            for p in snap.ports:
+                if p.sfp and p.sfp.present and p.sfp.rx_fault:
+                    await self.dispatch_alert(
+                        "sfp_rx_fault",
+                        f"SFP RX-Loss auf {snap.name} ({p.name})",
+                        level="WARNING",
+                        vendor=snap.vendor,
+                        device_mac=snap.mac,
+                    )
             enabled = self.is_device_enabled(snap.mac)
             if self.database is not None:
                 try:
@@ -478,16 +497,61 @@ class BridgeDaemon:
 
         logger.info("Unhandled UniFi controller command '%s' for %s", cmd.cmd_type, snapshot.mac)
 
+    async def dispatch_alert(
+        self,
+        event_type: str,
+        message: str,
+        *,
+        level: str = "WARNING",
+        vendor: str | None = None,
+        device_mac: str | None = None,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> bool:
+        """Send a real webhook notification (Discord / Slack / Gotify / Generic JSON) if configured."""
+        alerts = self.config.alerts
+        if not alerts.enabled or not alerts.webhook_url:
+            return False
+        dedup_key = f"{event_type}:{device_mac or vendor or 'global'}"
+        now = time.monotonic()
+        if now - self._alert_last_sent.get(dedup_key, 0.0) < 300.0 and http_client is None:
+            return False
+        self._alert_last_sent[dedup_key] = now
+        title = f"[Pontaro · {level}] {event_type}"
+        payload = {
+            "title": title,
+            "message": message,
+            "text": f"{title}: {message}",
+            "content": f"**{title}** — {message}",
+            "event": event_type,
+            "level": level,
+            "vendor": vendor,
+            "device_mac": device_mac,
+        }
+        try:
+            if http_client is not None:
+                resp = await http_client.post(alerts.webhook_url, json=payload)
+                resp.raise_for_status()
+            else:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(6.0)) as cli:
+                    resp = await cli.post(alerts.webhook_url, json=payload)
+                    resp.raise_for_status()
+            return True
+        except Exception as exc:
+            logger.debug("Webhook alert dispatch failed: %s", exc)
+            return False
+
     async def _apply_unifi_port_overrides(
         self,
         system_cfg: Any,
         snapshot: DeviceSnapshot,
         adapter: VendorAdapter,
     ) -> None:
-        """Parse UniFi switch.port.<idx>.status / .poe / .pvid lines from system_cfg and push real changes."""
-        if not isinstance(system_cfg, str) or not snapshot.ports:
+        """Parse UniFi switch.port.<idx> & radio.<n> lines from system_cfg and push real changes."""
+        if not isinstance(system_cfg, str):
             return
         port_by_idx = {p.port_idx: p for p in snapshot.ports}
+        radio_channel_updates: dict[str, int] = {}
+        radio_txpower_updates: dict[str, int] = {}
         for line in system_cfg.splitlines():
             line = line.strip()
             m_status = re.match(r"^switch\.port\.(\d+)\.status=(enabled|disabled)$", line)
@@ -513,6 +577,24 @@ class BridgeDaemon:
                 port = port_by_idx.get(idx)
                 if port is not None and port.pvid != want_vid:
                     await adapter.set_port_vlan(snapshot, idx, pvid=want_vid)
+                continue
+            m_rch = re.match(r"^radio\.(\d+)\.channel=(\d+)$", line)
+            if m_rch:
+                r_key = {"1": "ng", "2": "na", "3": "6e"}.get(m_rch.group(1), "na")
+                radio_channel_updates[r_key] = int(m_rch.group(2))
+                continue
+            m_rpwr = re.match(r"^radio\.(\d+)\.txpower=(\d+)$", line)
+            if m_rpwr:
+                r_key = {"1": "ng", "2": "na", "3": "6e"}.get(m_rpwr.group(1), "na")
+                radio_txpower_updates[r_key] = int(m_rpwr.group(2))
+
+        for r_key in set(radio_channel_updates) | set(radio_txpower_updates):
+            await adapter.set_ap_radio(
+                snapshot,
+                radio=r_key,
+                channel=radio_channel_updates.get(r_key),
+                tx_power_dbm=radio_txpower_updates.get(r_key),
+            )
 
     def get_status(self) -> dict[str, Any]:
         states = self.state_store.all_states()
@@ -595,7 +677,45 @@ class BridgeDaemon:
                         else None
                     ),
                     "port_forwards_count": len(snap.port_forwards),
+                    "port_forwards": [
+                        {
+                            "name": pf.name,
+                            "protocol": pf.protocol,
+                            "external_port": pf.external_port,
+                            "internal_ip": pf.internal_ip,
+                            "internal_port": pf.internal_port,
+                            "enabled": pf.enabled,
+                        }
+                        for pf in snap.port_forwards
+                    ],
                     "neighbor_aps_count": len(snap.scan_table),
+                    "scan_table": [
+                        {
+                            "bssid": nb.bssid,
+                            "essid": nb.essid,
+                            "channel": nb.channel,
+                            "rssi": nb.rssi,
+                            "radio": nb.radio,
+                        }
+                        for nb in snap.scan_table[:20]
+                    ],
+                    "ports_detail": [
+                        {
+                            "port_idx": p.port_idx,
+                            "name": p.name,
+                            "up": p.up,
+                            "enable": p.enable,
+                            "speed_mbps": p.speed_mbps,
+                            "media": p.media,
+                            "poe_capable": p.poe_capable,
+                            "poe_enable": p.poe_enable,
+                            "poe_power_w": round(p.poe_power_w, 2),
+                            "pvid": p.pvid,
+                            "stp_state": p.stp_state,
+                            "agg_port_idx": p.agg_port_idx,
+                        }
+                        for p in snap.ports
+                    ],
                     "sfp_modules": [
                         {
                             "port": p.name,

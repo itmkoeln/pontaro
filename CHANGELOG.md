@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.30.0 (Build 36) — 2026-12-30 · *Milestone*
+**Vollausbau 1+2+3: Geräte-Drawer, Update/PoE-Buttons, MikroTik Port-Push, AP-Radio-Push, RF-Scan, NAT-Export, Prometheus, Alerts, Backup/Restore & HTTPS**
+- **WebUI-Komplettierung:** Firmware-Update-Buttons pro Gerät, UniFi-v9 Slide-Over Detail-Drawer (Live-Ports + PoE Power-Cycle, SFP-DDM, VPN, Port-Forwards, RF-Scan), MikroTik Port-Push (`/api/mikrotik/ports/apply`) im Port-Designer sowie Backup/Restore & Webhook-Alerting im UI.
+- **Backend & Protokoll:** AP-Kanal & TX-Power-Push aus UniFi `system_cfg` auf Omada & MikroTik, On-Demand RF-Scan (`/api/devices/{mac}/rf-scan`), NAT/Port-Forwarding-Export auf OPNsense & FRITZ!Box.
+- **Ops & Monitoring:** Prometheus `/metrics`-Endpunkt für Grafana, JSON Backup/Restore (`/api/backup`, `/api/restore`), natives HTTPS/TLS (`API_TLS_CERTFILE`/`API_TLS_KEYFILE`), Webhook-Alerting (`ALERT_WEBHOOK_URL`) und aktualisierter `portainer-stack.yml`.
+
 ## 1.29.0 (Build 35) — 2026-12-30 · *Milestone*
 **Switch/AP/Modem Feinschliff (STP, LAG, 320 MHz, `scan_table`, IPv6, NAT, 5G) & UniFi Network Controller v9 WebUI**
 - **Switch & AP:** STP/RSTP-Status (`stp_state`, `stp_pathcost`), LAG/LACP-Gruppen (`agg_port_idx`), Port-Isolation, AP-Kanalbreite (`ht`: 20/40/80/160/320 MHz) und Nachbar-AP-Umgebungsscan (`scan_table`).

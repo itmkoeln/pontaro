@@ -503,6 +503,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "UniFi Network Controller v9 WebUI: Obsidian + UniFi-Blue (#006fff) Design, Live-Hero-Cards (WAN, Speedtest-Trigger, VPN, Modem/5G-Leitung), Locate-LED-Buttons pro Gerät und bidirektionaler Config-Sync (Import & Export) direkt im UI.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=30,
+        fix=0,
+        build=36,
+        date="2026-12-30",
+        kind="milestone",
+        title="Vollausbau 1+2+3: Geräte-Drawer, Update/PoE-Buttons, MikroTik Port-Push, AP-Radio-Push, RF-Scan, NAT-Export, Prometheus, Alerts, Backup/Restore & HTTPS",
+        changes=(
+            "WebUI-Vollausbau: Firmware-Update-Buttons pro Gerät, UniFi-v9 Slide-Over Geräte-Detail-Drawer (Ports inkl. PoE Power-Cycle, SFP-DDM, VPN, NAT, RF-Scan), MikroTik Port-Push im Port-Designer (/api/mikrotik/ports/apply) und Backup/Restore + Webhook-Alerting im UI.",
+            "Protokoll & Exporter: AP-Kanal & TX-Power-Push aus UniFi system_cfg auf Omada & MikroTik, On-Demand RF-Scan (/api/devices/{mac}/rf-scan) sowie NAT/Port-Forwarding-Export auf OPNsense & FRITZ!Box.",
+            "Betrieb & Ops: Prometheus /metrics Endpunkt für Grafana, JSON Backup/Restore (/api/backup & /api/restore), natives HTTPS/TLS (API_TLS_CERTFILE / API_TLS_KEYFILE), Webhook-Alerting (Discord/Slack/Gotify) und aktualisierter portainer-stack.yml.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

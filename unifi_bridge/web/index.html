@@ -120,6 +120,18 @@
       border-color: #006fff !important;
       color: #60a5fa !important;
     }
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 900; display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .device-drawer {
+      position: fixed; top: 0; right: 0; width: min(560px, 95vw); height: 100vh;
+      background: var(--bg-elev); border-left: 1px solid var(--border);
+      z-index: 910; padding: 20px; overflow-y: auto; display: none; flex-direction: column; gap: 14px;
+      box-shadow: -12px 0 40px rgba(0,0,0,0.6);
+    }
+    .device-drawer.open { display: flex; }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 
     .nav-btn {
       display: flex;
@@ -690,6 +702,30 @@
           <div class="field"><label>Passwort</label><input id="unifi-password" type="password" autocomplete="off" /></div>
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Alerting, Prometheus-Metriken &amp; Backup / Restore</h3>
+          <a class="btn btn-sm" href="/metrics" target="_blank">Prometheus /metrics öffnen</a>
+        </div>
+        <div class="form-grid">
+          <div class="field field-check">
+            <input id="alert-enabled" type="checkbox" />
+            <label for="alert-enabled">Webhook-Alerting aktivieren (Discord / Slack / Gotify / HTTP POST)</label>
+          </div>
+          <div class="field">
+            <label>Webhook URL</label>
+            <input id="alert-webhook-url" type="text" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+        </div>
+        <div class="actions" style="margin-top:14px;">
+          <a class="btn" href="/api/backup" download="pontaro-backup.json">Backup herunterladen (.json)</a>
+          <label class="btn" style="cursor:pointer;">
+            Backup wiederherstellen (.json)
+            <input type="file" id="restore-file-input" accept=".json" style="display:none;" onchange="restoreBackupFile(this)" />
+          </label>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 3: OPNSENSE -->
@@ -1039,6 +1075,18 @@
     </section>
   </main>
 
+  <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDeviceDrawer()"></div>
+  <aside class="device-drawer" id="device-drawer">
+    <div class="drawer-head">
+      <div>
+        <h3 id="drawer-title" style="margin:0;">Gerätedetails</h3>
+        <div class="mono" id="drawer-sub" style="font-size:12px;color:var(--text-muted);">—</div>
+      </div>
+      <button class="btn btn-sm" onclick="closeDeviceDrawer()">Schließen</button>
+    </div>
+    <div id="drawer-body"></div>
+  </aside>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1255,13 +1303,143 @@
             ${d.last_error ? `<div class="mono" style="color:#fca5a5;margin-top:4px;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(d.last_error)}</div>` : ""}
           </td>
           <td>
-            <div class="actions" style="gap:6px;">
+            <div class="actions" style="gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm" onclick="openDeviceDrawer('${escapeHtml(d.mac)}')">Details</button>
               <button class="btn btn-sm ${d.locating ? "btn-locate-on" : ""}" onclick="toggleLocate('${escapeHtml(d.mac)}', ${!d.locating})" title="Geräte-LED blinken lassen">${d.locating ? "Locate AN" : "Locate"}</button>
+              <button class="btn btn-sm" onclick="checkDeviceUpdate('${escapeHtml(d.mac)}')" title="Auf natives Hersteller-Update prüfen">Update</button>
               <button class="btn btn-sm" onclick="resetAdopt('${escapeHtml(d.mac)}')">Reset</button>
             </div>
           </td>
         </tr>`;
       }).join("");
+    }
+
+    async function checkDeviceUpdate(mac) {
+      showToast(`Prüfe Update für ${mac}…`, "ok");
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/check-update`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Update-Prüfung fehlgeschlagen");
+        if (!data.available) {
+          showToast(`${mac} ist aktuell (${data.current_version})`, "ok");
+          return;
+        }
+        if (confirm(`Update verfügbar für ${mac}: ${data.current_version} → ${data.latest_version}.\nJetzt natives Hersteller-Update starten?`)) {
+          const sRes = await fetch(`/api/devices/${encodeURIComponent(mac)}/start-update`, { method: "POST" });
+          const sData = await sRes.json();
+          if (!sRes.ok) throw new Error(sData.error || "Update-Start fehlgeschlagen");
+          showToast(`Natives Update für ${mac} gestartet!`, "ok");
+        }
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    function openDeviceDrawer(mac) {
+      const devices = (currentStatus && currentStatus.devices) || [];
+      const d = devices.find((x) => x.mac === mac);
+      if (!d) return;
+      document.getElementById("drawer-title").textContent = `${d.name} (${d.unifi_model})`;
+      document.getElementById("drawer-sub").textContent = `${d.vendor.toUpperCase()} · ${d.ip} · ${d.mac} · ${d.firmware}`;
+
+      let html = `<div class="unifi-pill-row">
+        <span class="unifi-mini-pill">CPU ${d.cpu_pct}%</span>
+        <span class="unifi-mini-pill">RAM ${d.mem_pct}%</span>
+        ${d.temperature_c !== null && d.temperature_c !== undefined ? `<span class="unifi-mini-pill">${Math.round(d.temperature_c)}°C</span>` : ""}
+        ${d.fan_level !== null && d.fan_level !== undefined ? `<span class="unifi-mini-pill">Fan ${d.fan_level}%</span>` : ""}
+        ${d.power_consumption_w !== null && d.power_consumption_w !== undefined ? `<span class="unifi-mini-pill">${d.power_consumption_w} W</span>` : ""}
+        ${(d.ipv6_addresses || []).map((a) => `<span class="unifi-mini-pill">IPv6: ${escapeHtml(a)}</span>`).join("")}
+      </div>`;
+
+      if (d.ports_detail && d.ports_detail.length) {
+        html += `<div><h4 style="margin:10px 0 6px;">Ports (${d.ports_detail.length})</h4>
+          <div class="table-wrap"><table><thead><tr><th>Port</th><th>Link</th><th>VLAN/STP</th><th>PoE</th><th>Aktion</th></tr></thead><tbody>` +
+          d.ports_detail.map((p) => `<tr>
+            <td class="mono">${escapeHtml(p.name)}</td>
+            <td>${p.up ? `<span class="badge badge-ok">${p.speed_mbps}M</span>` : `<span class="badge badge-muted">Down</span>`}</td>
+            <td class="mono">V${p.pvid || 1}${p.stp_state ? ` · ${escapeHtml(p.stp_state)}` : ""}${p.agg_port_idx ? ` · LAG#${p.agg_port_idx}` : ""}</td>
+            <td class="mono">${p.poe_capable ? `${p.poe_power_w}W` : "—"}</td>
+            <td>${p.poe_capable ? `<button class="btn btn-sm" onclick="powerCyclePort('${escapeHtml(d.mac)}', ${p.port_idx})">PoE Cycle</button>` : "—"}</td>
+          </tr>`).join("") + `</tbody></table></div></div>`;
+      }
+
+      if (d.sfp_modules && d.sfp_modules.length) {
+        html += `<div><h4 style="margin:10px 0 6px;">SFP / Optische Module</h4>` +
+          d.sfp_modules.map((s) => `<div class="unifi-mini-pill" style="margin:3px 0;display:block;">${escapeHtml(s.port)} (${escapeHtml(s.media)}): ${escapeHtml(s.vendor || "?")} ${escapeHtml(s.part || "")} · RX ${s.rx_dbm ?? "—"} dBm · TX ${s.tx_dbm ?? "—"} dBm · ${s.temp_c ?? "—"}°C</div>`).join("") + `</div>`;
+      }
+
+      if (d.vpn_tunnels && d.vpn_tunnels.length) {
+        html += `<div><h4 style="margin:10px 0 6px;">VPN-Tunnel (${d.vpn_tunnels.length})</h4>` +
+          d.vpn_tunnels.map((v) => `<div class="unifi-mini-pill" style="margin:3px 0;display:block;">${escapeHtml(v.type.toUpperCase())} · ${escapeHtml(v.name)} · ${v.up ? "UP" : "DOWN"} · ${v.peers} Peer(s)</div>`).join("") + `</div>`;
+      }
+
+      if (d.port_forwards && d.port_forwards.length) {
+        html += `<div><h4 style="margin:10px 0 6px;">Port-Forwards / NAT (${d.port_forwards.length})</h4>` +
+          d.port_forwards.map((pf) => `<div class="unifi-mini-pill" style="margin:3px 0;display:block;">${escapeHtml(pf.name)}: ${escapeHtml(pf.protocol.toUpperCase())} :${escapeHtml(pf.external_port)} → ${escapeHtml(pf.internal_ip)}:${escapeHtml(pf.internal_port)}</div>`).join("") + `</div>`;
+      }
+
+      if (d.role === "ap" || (d.scan_table && d.scan_table.length)) {
+        html += `<div><div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;"><h4 style="margin:0;">Nachbar-APs / RF-Scan (${(d.scan_table || []).length})</h4><button class="btn btn-sm" onclick="triggerRfScan('${escapeHtml(d.mac)}')">RF-Scan starten</button></div>` +
+          ((d.scan_table || []).length ? d.scan_table.map((n) => `<div class="unifi-mini-pill" style="margin:3px 0;display:block;">${escapeHtml(n.essid || "(versteckt)")} · Ch ${n.channel} · ${n.rssi} dBm · ${escapeHtml(n.bssid)}</div>`).join("") : `<div class="mono" style="color:var(--text-muted);">Noch keine Nachbar-APs gescannt.</div>`) + `</div>`;
+      }
+
+      document.getElementById("drawer-body").innerHTML = html;
+      document.getElementById("drawer-backdrop").classList.add("open");
+      document.getElementById("device-drawer").classList.add("open");
+    }
+
+    function closeDeviceDrawer() {
+      document.getElementById("drawer-backdrop").classList.remove("open");
+      document.getElementById("device-drawer").classList.remove("open");
+    }
+
+    async function powerCyclePort(mac, portIdx) {
+      if (!confirm(`PoE Power-Cycle auf ${mac} Port ${portIdx} wirklich ausführen?`)) return;
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/ports/${portIdx}/power-cycle`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Power-Cycle fehlgeschlagen");
+        showToast(`PoE Power-Cycle auf Port ${portIdx} ausgeführt`, "ok");
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function triggerRfScan(mac) {
+      showToast(`RF-Umgebungsscan auf ${mac} gestartet…`, "ok");
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/rf-scan`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "RF-Scan fehlgeschlagen");
+        showToast(`${data.count} Nachbar-AP(s) gefunden`, "ok");
+        await fetchStatus();
+        openDeviceDrawer(mac);
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function restoreBackupFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const bundle = JSON.parse(text);
+        const res = await fetch("/api/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bundle),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Restore fehlgeschlagen");
+        showToast(`Backup wiederhergestellt (${data.restored_states} Adoption-States)`, "ok");
+        await fetchConfig();
+        await fetchStatus();
+      } catch (e) {
+        showToast(e.message, "err");
+      } finally {
+        input.value = "";
+      }
     }
 
     async function toggleLocate(mac, enabled) {
@@ -1428,6 +1606,9 @@
       document.getElementById("unifi-username").value = u.username || "";
       document.getElementById("unifi-password").value = u.password || "";
       document.getElementById("global-log-level").value = currentConfig.log_level || "INFO";
+      const al = currentConfig.alerts || { enabled: false, webhook_url: "" };
+      if (document.getElementById("alert-enabled")) document.getElementById("alert-enabled").checked = !!al.enabled;
+      if (document.getElementById("alert-webhook-url")) document.getElementById("alert-webhook-url").value = al.webhook_url || "";
       populateImportSources();
 
       // OPNsense
@@ -1749,6 +1930,10 @@
       const payload = {
         log_level: document.getElementById("global-log-level").value,
         disabled_macs: (currentConfig && currentConfig.disabled_macs) || [],
+        alerts: {
+          enabled: document.getElementById("alert-enabled") ? document.getElementById("alert-enabled").checked : false,
+          webhook_url: (document.getElementById("alert-webhook-url") ? document.getElementById("alert-webhook-url").value.trim() : "") || null,
+        },
         unifi: {
           inform_url: document.getElementById("unifi-inform-url").value.trim(),
           cipher: document.getElementById("unifi-cipher").value,
@@ -2233,7 +2418,9 @@
         showToast("Bitte Ziel-Switch MAC eintragen", "err");
         return;
       }
-      const res = await fetch("/api/omada/ports/apply", {
+      const prof = omadaProfiles && omadaProfiles.switches && omadaProfiles.switches[model_key];
+      const endpoint = (prof && prof.vendor === "mikrotik") ? "/api/mikrotik/ports/apply" : "/api/omada/ports/apply";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model_key, switch_mac, ports: designerPorts }),
@@ -2243,7 +2430,8 @@
         showToast(data.error || "Anwenden fehlgeschlagen", "err");
         return;
       }
-      showToast(`${data.applied} Ports auf ${model_key} angewendet (${data.errors.length} Fehler)`, data.errors.length ? "err" : "ok");
+      const errCount = (data.errors && data.errors.length) || 0;
+      showToast(`${data.applied} Ports auf ${model_key} angewendet (${errCount} Fehler)`, errCount ? "err" : "ok");
       await fetchEvents();
     }
 
