@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.5 (Build 57) — 2026-12-30 · *Fix*
+**`UXGPRO` Port-Layout (`1..4 = eth0..eth3`) & `WAN`/`WAN2` in `network_table`**
+- Behebt den doppelten `2 SFP`-Port im UniFi-11.2-Diagramm (`eth0=1, eth1=2 SFP+, eth2=3 WAN1, eth3=4 WAN2 SFP+`).
+- Ergänzt `WAN` und `WAN2` (`purpose=wan`, `networkgroup=WAN/WAN2`) mit Live-Durchsatz (`rx_bytes-r`/`tx_bytes-r`) direkt in `payload.network_table`.
+
 ## 1.39.4 (Build 56) — 2026-12-30 · *Fix*
 **Korrekte `UXG Pro` Hardware-Port-Belegung (`Port 1=eth0 WAN1`, `Port 2=eth2 WAN2`, `Port 3=eth1 LAN1`, `Port 4=eth3 LAN2`)**
 - Richtet `wan1`, `wan2`, `port_table`, `if_table`, `ethernet_table` und `ethernet_overrides` exakt auf das echte Ubiquiti UXG Pro Hardware-Layout aus.

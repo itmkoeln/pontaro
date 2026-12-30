@@ -411,7 +411,10 @@ async def test_opnsense_gateway_traffic_and_latency_graphs(tmp_path) -> None:
     assert payload["wan2"]["latency"] == 18
     assert payload["uptime_stats"]["WAN"]["availability"] == pytest.approx(99.5)
     assert payload["uptime_stats"]["WAN2"]["latency_average"] == 18
-    assert len(payload["network_table"]) == 1 and payload["network_table"][0]["ip"] == "10.11.0.1"
+    lan_nets = [n for n in payload["network_table"] if n["purpose"] == "corporate"]
+    assert len(lan_nets) == 1 and lan_nets[0]["ip"] == "10.11.0.1"
+    wan_nets = [n for n in payload["network_table"] if n["purpose"] == "wan"]
+    assert len(wan_nets) == 2
 
 
 @pytest.mark.asyncio

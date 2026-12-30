@@ -268,11 +268,9 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         wan_iface = snapshot.interfaces[0]
     wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
 
-    # Real Ubiquiti UXG Pro hardware layout:
-    #   Port 1 (RJ45) = eth0 (WAN1), Port 2 (SFP+) = eth2 (WAN2),
-    #   Port 3 (RJ45) = eth1 (LAN1), Port 4 (SFP+) = eth3 (LAN2)
-    wan1_ifname = "eth0" if is_uxg else (wan_iface.name if wan_iface else "eth0")
-    wan2_ifname = "eth2" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
+    # Verified UXG Pro Inform port order (eth0=Port 1, eth1=Port 2 SFP+, eth2=Port 3 WAN1, eth3=Port 4 WAN2 SFP+)
+    wan1_ifname = "eth2" if is_uxg else (wan_iface.name if wan_iface else "eth0")
+    wan2_ifname = "eth3" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
 
     uptime_stats: dict[str, Any] = {}
     if wan_iface is not None:
@@ -282,7 +280,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.uptime_seconds,
             snapshot.gateway_ip,
             ifname_override=wan1_ifname,
-            port_idx=1,
+            port_idx=3 if is_uxg else 1,
         )
         payload["wan1"] = wan_block
         # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
@@ -295,7 +293,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.gateway_health_wan2,
             snapshot.uptime_seconds,
             ifname_override=wan2_ifname,
-            port_idx=2,
+            port_idx=4 if is_uxg else 2,
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
@@ -310,15 +308,15 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["uptime_stats"] = uptime_stats
 
     if is_uxg:
-        # Real UXG Pro 4-port hardware order: Port 1 eth0 (WAN1), Port 2 eth2 (WAN2 SFP+),
-        # Port 3 eth1 (LAN1), Port 4 eth3 (LAN2 SFP+)
+        # Verified UXG Pro 4-port order: Port 1 eth0 (LAN1), Port 2 eth1 (LAN2 SFP+),
+        # Port 3 eth2 (WAN1), Port 4 eth3 (WAN2 SFP+)
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
         port_defs = [
-            (1, "Port 1 (WAN1)", "eth0", "GE", True, wan_iface),
-            (2, "Port 2 (WAN2 SFP+)", "eth2", "SFP+", True, wan2_iface),
-            (3, "Port 3 (LAN1)", "eth1", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
-            (4, "Port 4 (LAN2 SFP+)", "eth3", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
+            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
+            (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
         ]
         for pidx, pname, ifn, media, is_up_port, iface in port_defs:
             gw_ports.append(
@@ -376,7 +374,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["if_table"] = uxg_if_table
         payload["ethernet_table"] = uxg_eth_table
 
-    # Build network_table from non-WAN interfaces
+    # Build network_table: LAN interfaces first, followed by WAN1/WAN2 (for UniFi 11.2 Internet Activity)
     networks: list[dict[str, Any]] = []
     for idx, iface in enumerate(snapshot.interfaces):
         if iface.is_wan or iface.is_wan2:
@@ -397,6 +395,46 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                 "rx_packets": iface.rx_packets,
                 "tx_packets": iface.tx_packets,
                 "networkgroup": f"LAN{idx + 1}" if idx > 0 else "LAN",
+            }
+        )
+    if wan_iface is not None:
+        networks.append(
+            {
+                "name": "WAN",
+                "purpose": "wan",
+                "ip": wan_iface.ip,
+                "netmask": wan_iface.netmask or "255.255.255.0",
+                "mac": wan_iface.mac,
+                "enabled": True,
+                "up": wan_iface.up,
+                "num_sta": 0,
+                "rx_bytes": wan_iface.rx_bytes,
+                "tx_bytes": wan_iface.tx_bytes,
+                "rx_bytes-r": int(round(wan_iface.rx_bytes_r)),
+                "tx_bytes-r": int(round(wan_iface.tx_bytes_r)),
+                "rx_packets": wan_iface.rx_packets,
+                "tx_packets": wan_iface.tx_packets,
+                "networkgroup": "WAN",
+            }
+        )
+    if wan2_iface is not None:
+        networks.append(
+            {
+                "name": "WAN2",
+                "purpose": "wan",
+                "ip": wan2_iface.ip,
+                "netmask": wan2_iface.netmask or "255.255.255.0",
+                "mac": wan2_iface.mac,
+                "enabled": True,
+                "up": wan2_iface.up,
+                "num_sta": 0,
+                "rx_bytes": wan2_iface.rx_bytes,
+                "tx_bytes": wan2_iface.tx_bytes,
+                "rx_bytes-r": int(round(wan2_iface.rx_bytes_r)),
+                "tx_bytes-r": int(round(wan2_iface.tx_bytes_r)),
+                "rx_packets": wan2_iface.rx_packets,
+                "tx_packets": wan2_iface.tx_packets,
+                "networkgroup": "WAN2",
             }
         )
     if snapshot.vpn_tunnels:

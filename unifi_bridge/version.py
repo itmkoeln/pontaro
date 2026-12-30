@@ -790,6 +790,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Korrigiert die UXG Pro Hardware-Port-Zuordnung in payload.py und importer.py auf das echte Ubiquiti-Layout: Port 1 = eth0 (WAN1), Port 2 = eth2 (WAN2 SFP+), Port 3 = eth1 (LAN1), Port 4 = eth3 (LAN2 SFP+).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=5,
+        build=57,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO Port-Layout (1..4 = eth0..eth3) & WAN/WAN2 in network_table für UniFi 11.2 Live-Internet-Activity",
+        changes=(
+            "Stellt die verifizierte UXGPRO Port-Reihenfolge (Port 1=eth0, Port 2=eth1 SFP+, Port 3=eth2 WAN1, Port 4=eth3 WAN2 SFP+) ohne doppelten Port 2 wieder her.",
+            "Nimmt WAN und WAN2 (purpose=wan, networkgroup=WAN/WAN2) mit Live-Durchsatz und Status in payload.network_table auf.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
