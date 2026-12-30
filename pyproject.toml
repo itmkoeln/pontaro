@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unifi-bridge"
-version = "1.40.1"
+version = "1.41.0"
 description = "Pontaro — Production UniFi Inform Proxy bridging OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, and AVM FRITZ!Box into a UniFi Network Controller"
 readme = "README.md"
 license = "MIT"

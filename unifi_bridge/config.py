@@ -338,7 +338,15 @@ class FritzboxDeviceConfig(BaseModel):
     username: str = ""
     password: str = ""
     verify_ssl: bool = False
-    role: Literal["auto", "gateway", "ap", "switch"] = "auto"
+    role: Literal["auto", "gateway", "ap", "switch", "wan_feed_only"] = "auto"
+    mirror_to_gateway_wan: Literal["none", "wan1", "wan2"] = Field(
+        default="none",
+        description="Mirror this FRITZ!Box's real public IPv4/IPv6, GeoIP/ISP & line telemetry into the active Gateway's WAN1 or WAN2",
+    )
+    mirror_ip_families: Literal["both", "ipv4", "ipv6"] = Field(
+        default="both",
+        description="Which public IP families to mirror to the Gateway WAN (both, ipv4, ipv6)",
+    )
     model_hint: str = "auto"
     mac: str | None = Field(
         default=None,

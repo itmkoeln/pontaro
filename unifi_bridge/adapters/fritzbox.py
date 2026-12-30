@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import re
 import time
@@ -25,6 +26,7 @@ from unifi_bridge.adapters.base import (
     UpdateStatus,
     VapInfo,
     VendorAdapter,
+    WanGeoInfo,
 )
 from unifi_bridge.config import FritzboxDeviceConfig, normalize_mac
 
@@ -384,6 +386,7 @@ class FritzboxAdapter(VendorAdapter):
             timeout=httpx.Timeout(config.request_timeout_seconds),
         )
         self._prev_wan_counters: tuple[float, int, int, int, int] | None = None
+        self._geo_cache: dict[str, tuple[float, WanGeoInfo]] = {}
 
     async def close(self) -> None:
         if self._owns_client:
@@ -470,6 +473,34 @@ class FritzboxAdapter(VendorAdapter):
             "urn:dslforum-org:service:WANPPPConnection:1",
             "GetExternalIPAddress",
         ) or {}
+        wan_ipv6_res = await self._try_soap_call(
+            "/upnp/control/wanipconnection1",
+            "urn:dslforum-org:service:WANIPConnection:1",
+            "X_AVM_DE_GetExternalIPv6Address",
+        ) or await self._try_soap_call(
+            "/upnp/control/wanpppconnection1",
+            "urn:dslforum-org:service:WANPPPConnection:1",
+            "X_AVM_DE_GetExternalIPv6Address",
+        ) or {}
+        wan_ipv6_prefix_res = await self._try_soap_call(
+            "/upnp/control/wanipconnection1",
+            "urn:dslforum-org:service:WANIPConnection:1",
+            "X_AVM_DE_GetIPv6Prefix",
+        ) or await self._try_soap_call(
+            "/upnp/control/wanpppconnection1",
+            "urn:dslforum-org:service:WANPPPConnection:1",
+            "X_AVM_DE_GetIPv6Prefix",
+        ) or {}
+        ext_ipv6_list: list[str] = []
+        raw_v6 = str(wan_ipv6_res.get("NewExternalIPv6Address") or "").strip()
+        if raw_v6 and raw_v6 != "::":
+            ext_ipv6_list.append(raw_v6)
+        raw_v6_pfx = str(wan_ipv6_prefix_res.get("NewIPv6Prefix") or "").strip()
+        raw_v6_len = str(wan_ipv6_prefix_res.get("NewPrefixLength") or "").strip()
+        if raw_v6_pfx and raw_v6_pfx != "::":
+            pfx_entry = f"{raw_v6_pfx}/{raw_v6_len}" if raw_v6_len else raw_v6_pfx
+            if pfx_entry not in ext_ipv6_list:
+                ext_ipv6_list.append(pfx_entry)
         wan_status_res = await self._try_soap_call(
             "/upnp/control/wanipconnection1",
             "urn:dslforum-org:service:WANIPConnection:1",
@@ -714,6 +745,7 @@ class FritzboxAdapter(VendorAdapter):
                 rx_packets_r=rx_packets_r,
                 tx_packets_r=tx_packets_r,
                 rx_errors=wan_crc_errors,
+                ipv6_addresses=ext_ipv6_list,
             ),
             InterfaceInfo(
                 name="LAN",
@@ -725,6 +757,12 @@ class FritzboxAdapter(VendorAdapter):
                 is_wan=False,
             ),
         ]
+
+        wan_geo: dict[str, WanGeoInfo] = {}
+        if ext_ip and self._is_public_ipv4(ext_ip):
+            geo_info = await self._lookup_geoip(ext_ip)
+            if geo_info is not None:
+                wan_geo["WAN"] = geo_info
 
         return [
             DeviceSnapshot(
@@ -742,17 +780,62 @@ class FritzboxAdapter(VendorAdapter):
                 interfaces=interfaces,
                 vaps=vaps,
                 arp_table=arp_table,
+                wan_geo_info=wan_geo,
                 line_telemetry=line_telemetry,
                 port_forwards=port_forwards,
             )
         ]
+
+    @staticmethod
+    def _is_public_ipv4(ip_str: str) -> bool:
+        try:
+            addr = ipaddress.ip_address(ip_str.strip())
+            return addr.version == 4 and addr.is_global
+        except ValueError:
+            return False
+
+    async def _lookup_geoip(self, target_ip: str) -> WanGeoInfo | None:
+        now = time.monotonic()
+        cached = self._geo_cache.get(target_ip)
+        if cached is not None and (now - cached[0]) < 21600.0:
+            return cached[1]
+        if not self._owns_client:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(4.0)) as client:
+                resp = await client.get(f"https://ipwho.is/{target_ip}")
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+                if not isinstance(data, dict) or data.get("success") is False:
+                    return None
+                conn = data.get("connection") or {}
+                tz = data.get("timezone") or {}
+                info = WanGeoInfo(
+                    address=str(data.get("ip") or target_ip),
+                    isp_name=str(conn.get("isp") or conn.get("org") or ""),
+                    isp_organization=str(conn.get("org") or conn.get("isp") or ""),
+                    asn=_parse_int(conn.get("asn")) or None,
+                    city=str(data.get("city") or ""),
+                    region=str(data.get("region") or ""),
+                    country_code=str(data.get("country_code") or ""),
+                    country_name=str(data.get("country") or ""),
+                    latitude=float(data["latitude"]) if data.get("latitude") is not None else None,
+                    longitude=float(data["longitude"]) if data.get("longitude") is not None else None,
+                    timezone=str(tz.get("id") or "") if isinstance(tz, dict) else str(tz or ""),
+                )
+                self._geo_cache[target_ip] = (now, info)
+                return info
+        except Exception as exc:
+            logger.debug("FRITZ!Box GeoIP lookup (%s) skipped: %s", target_ip, exc)
+            return None
 
     def _resolve_role(self, ext_ip: str, vaps: list[VapInfo]) -> DeviceRole:
         if self._config.role == "gateway":
             return DeviceRole.GATEWAY
         if self._config.role == "ap":
             return DeviceRole.AP
-        if self._config.role == "switch":
+        if self._config.role in ("switch", "wan_feed_only"):
             return DeviceRole.SWITCH
         if ext_ip and ext_ip != "0.0.0.0":
             return DeviceRole.GATEWAY

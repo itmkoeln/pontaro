@@ -976,6 +976,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Setzt `internet: true` am Gateway-Inform sowie `status: 'active'`/`'failover'`/`'failed'` und `bytes-r` auf `wan1`, `wan2` und `if_table` (eth2/eth3), damit UniFi Network 11.2 den Verbindungsstatus als Online/Active statt Failed erkennt.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=0,
+        build=72,
+        date="2026-12-30",
+        kind="milestone",
+        title="AVM FRITZ!Box Hybrid-Modus (AP / Gateway / Switch / Nur-WAN-Feed) + Gateway WAN1/WAN2 IPv4/IPv6 Mirroring",
+        changes=(
+            "FRITZ!Box TR-064 liest jetzt zusätzlich zur öffentlichen IPv4 auch die echte öffentliche IPv6-Adresse & Prefix (X_AVM_DE_GetExternalIPv6Address / X_AVM_DE_GetIPv6Prefix) sowie echte GeoIP/ASN-Provider-Daten aus.",
+            "Jede FRITZ!Box lässt sich in der WebUI flexibel konfigurieren: UniFi-Rolle (Gateway, AP, Switch/Modem-Node, Nur WAN-Datenfeed), Ziel-Spiegelung (Gateway WAN1 oder WAN2) und IP-Protokolle (IPv4 + IPv6, nur IPv4, nur IPv6).",
+            "Daemon spiegelt öffentliche IPv4/IPv6, Provider/ASN & Leitungs-Telemetrie (DSL/Fiber/5G) der FRITZ!Boxen automatisch in WAN1/WAN2 des aktiven Gateways (OPNsense/pfSense), ohne UniFis 1-Gateway-pro-Site-Limit zu verletzen.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

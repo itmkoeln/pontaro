@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.0 (Build 72) — 2026-12-30 · *Milestone*
+**AVM FRITZ!Box Hybrid-Modus (AP / Gateway / Switch / Nur-WAN-Feed) + Gateway WAN1/WAN2 IPv4/IPv6 Mirroring**
+- FRITZ!Box TR-064 liest jetzt zusätzlich zur öffentlichen IPv4 auch die echte öffentliche IPv6-Adresse & das IPv6-Präfix (`X_AVM_DE_GetExternalIPv6Address` / `X_AVM_DE_GetIPv6Prefix`) sowie Live-GeoIP/ASN-Providerdaten aus.
+- Neue WebUI-Optionen pro FRITZ!Box: **UniFi-Rolle** (`Gateway`, `Access Point`, `Switch / Modem-Node`, `Nur WAN-Datenfeed`), **In Gateway-WAN spiegeln** (`WAN 1` / `WAN 2`) und **WAN IP-Protokolle** (`IPv4 + IPv6` / `Nur IPv4` / `Nur IPv6`).
+- Der Daemon spiegelt öffentliche IPv4/IPv6, Provider/ASN & Leitungs-Telemetrie (Glasfaser/DSL/5G) automatisch in `WAN1`/`WAN2` des aktiven Gateways (OPNsense/pfSense), komplett ohne Gateway-Konflikt in UniFi.
+
 ## 1.40.1 (Build 71) — 2026-12-30 · *Fix*
 **Gateway `internet: true`, `active_uplink` & `status: active/failover` für WAN1/WAN2**
 - Setzt `internet: true` am Gateway-Inform sowie `status` (`active` / `failover` / `failed`) und `bytes-r` auf `wan1`, `wan2` und `if_table` (`eth2`/`eth3`) für den Online-/Active-Status in UniFi Network 11.2.

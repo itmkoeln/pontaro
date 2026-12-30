@@ -442,6 +442,7 @@ class BridgeDaemon:
         # Correlate real LLDP, Omada uplink, and Switch FDB topology across all live devices
         correlate_topology(self._snapshots)
         self._deduplicate_gateway_clients()
+        self._mirror_fritzbox_to_gateways()
         self._update_client_rates(snapshots)
 
         for snap in snapshots:
@@ -483,7 +484,9 @@ class BridgeDaemon:
                         vendor=snap.vendor,
                         device_mac=snap.mac,
                     )
-            enabled = self.is_device_enabled(snap.mac)
+            fb_cfg = getattr(managed.adapter, "_config", None)
+            is_wan_feed_only = snap.vendor == "fritzbox" and getattr(fb_cfg, "role", None) == "wan_feed_only"
+            enabled = self.is_device_enabled(snap.mac) and not is_wan_feed_only
             if self.database is not None:
                 try:
                     await self.database.upsert_snapshot(snap, communicating=enabled)
@@ -492,6 +495,59 @@ class BridgeDaemon:
             if enabled:
                 await self._inform_device(snap, managed.adapter)
         return len(snapshots)
+
+    def _mirror_fritzbox_to_gateways(self) -> None:
+        """Mirror FRITZ!Box real public IPv4/IPv6, GeoIP/ISP & line telemetry into Gateway WAN1/WAN2."""
+        from unifi_bridge.adapters.base import WanGeoInfo
+
+        gateways = [s for s in self._snapshots.values() if s.role.value == "gateway" and s.vendor != "fritzbox"]
+        if not gateways:
+            return
+        for fb_snap in self._snapshots.values():
+            if fb_snap.vendor != "fritzbox":
+                continue
+            owner = self._owner_by_mac.get(fb_snap.mac)
+            fb_cfg = getattr(owner, "_config", None)
+            target_wan = getattr(fb_cfg, "mirror_to_gateway_wan", "none") if fb_cfg else "none"
+            if target_wan not in ("wan1", "wan2"):
+                continue
+            ip_fam = getattr(fb_cfg, "mirror_ip_families", "both") if fb_cfg else "both"
+            fb_wan = next((i for i in fb_snap.interfaces if i.is_wan), None)
+            fb_geo = fb_snap.wan_geo_info.get("WAN")
+            geo_key = "WAN" if target_wan == "wan1" else "WAN2"
+
+            for gw_snap in gateways:
+                target_iface = next(
+                    (i for i in gw_snap.interfaces if (i.is_wan if target_wan == "wan1" else i.is_wan2)),
+                    None,
+                )
+                if fb_wan is not None and target_iface is not None:
+                    if ip_fam in ("both", "ipv6") and fb_wan.ipv6_addresses:
+                        target_iface.ipv6_addresses = list(fb_wan.ipv6_addresses)
+                if ip_fam in ("both", "ipv4") and fb_geo is not None:
+                    existing = gw_snap.wan_geo_info.get(geo_key)
+                    if existing is None:
+                        gw_snap.wan_geo_info[geo_key] = fb_geo
+                    else:
+                        gw_snap.wan_geo_info[geo_key] = WanGeoInfo(
+                            address=fb_geo.address or existing.address,
+                            isp_name=existing.isp_name or fb_geo.isp_name,
+                            isp_organization=existing.isp_organization or fb_geo.isp_organization,
+                            asn=existing.asn or fb_geo.asn,
+                            city=fb_geo.city or existing.city,
+                            region=fb_geo.region or existing.region,
+                            country_code=fb_geo.country_code or existing.country_code,
+                            country_name=fb_geo.country_name or existing.country_name,
+                            latitude=fb_geo.latitude if fb_geo.latitude is not None else existing.latitude,
+                            longitude=fb_geo.longitude if fb_geo.longitude is not None else existing.longitude,
+                            timezone=fb_geo.timezone or existing.timezone,
+                        )
+                elif ip_fam in ("both", "ipv4") and fb_wan is not None and fb_wan.ip:
+                    existing = gw_snap.wan_geo_info.get(geo_key)
+                    if existing is not None and not existing.address:
+                        existing.address = fb_wan.ip
+                if target_wan == "wan1" and fb_snap.line_telemetry is not None:
+                    gw_snap.line_telemetry = fb_snap.line_telemetry
 
     def _deduplicate_gateway_clients(self) -> None:
         """Remove WiFi-connected client MACs from gateway ARP tables so clients never flicker between AP and Gateway."""

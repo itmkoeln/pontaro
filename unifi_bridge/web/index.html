@@ -2652,7 +2652,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
             <div class="field"><label>Name</label><input class="fb-name" type="text" value="${escapeHtml(f.name || "")}" placeholder="FRITZ!Box 5690 Pro" /></div>
             <div class="field"><label>TR-064 URL</label><input class="fb-url" type="text" value="${escapeHtml(f.url || "")}" placeholder="https://10.0.0.1:49443" /></div>
             <div class="field"><label>FRITZ!Box Benutzer</label><input class="fb-user" type="text" value="${escapeHtml(f.username || "")}" placeholder="fritz1234" /></div>
-            <div class="field"><label>Passwort</label><input class="fb-pass" type="password" value="${escapeHtml(f.password || "")}" /></div>
+            <div class="field"><label>Passwort</label><input class="fb-pass" type="password" autocomplete="new-password" value="${escapeHtml(f.password || "")}" /></div>
             <div class="field">
               <label>Modell-Profil</label>
               <select class="fb-model-hint">
@@ -2663,8 +2663,26 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
               <label>UniFi-Rolle</label>
               <select class="fb-role">
                 <option value="auto" ${f.role === "auto" ? "selected" : ""}>Automatisch</option>
-                <option value="gateway" ${f.role === "gateway" ? "selected" : ""}>Gateway (WAN-Traffic)</option>
+                <option value="gateway" ${f.role === "gateway" ? "selected" : ""}>Gateway (Eigenständig)</option>
                 <option value="ap" ${f.role === "ap" ? "selected" : ""}>Access Point (WLAN/Mesh)</option>
+                <option value="switch" ${f.role === "switch" ? "selected" : ""}>Switch / Modem-Node (kein Gateway-Konflikt)</option>
+                <option value="wan_feed_only" ${f.role === "wan_feed_only" ? "selected" : ""}>Nur WAN-Datenfeed (kein eigenes UniFi-Gerät)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>In Gateway-WAN spiegeln</label>
+              <select class="fb-mirror-wan">
+                <option value="none" ${(!f.mirror_to_gateway_wan || f.mirror_to_gateway_wan === "none") ? "selected" : ""}>Nicht spiegeln</option>
+                <option value="wan1" ${f.mirror_to_gateway_wan === "wan1" ? "selected" : ""}>→ Gateway WAN 1 (IPv4/IPv6 + ISP)</option>
+                <option value="wan2" ${f.mirror_to_gateway_wan === "wan2" ? "selected" : ""}>→ Gateway WAN 2 (IPv4/IPv6 + ISP)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>WAN IP-Protokolle</label>
+              <select class="fb-mirror-ipfam">
+                <option value="both" ${(!f.mirror_ip_families || f.mirror_ip_families === "both") ? "selected" : ""}>IPv4 + IPv6</option>
+                <option value="ipv4" ${f.mirror_ip_families === "ipv4" ? "selected" : ""}>Nur IPv4</option>
+                <option value="ipv6" ${f.mirror_ip_families === "ipv6" ? "selected" : ""}>Nur IPv6</option>
               </select>
             </div>
             <div class="field"><label>MAC Override (optional)</label><input class="fb-mac" type="text" value="${escapeHtml(f.mac || "")}" placeholder="Automatisch" /></div>
@@ -2687,6 +2705,8 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
           password: card.querySelector(".fb-pass").value,
           model_hint: card.querySelector(".fb-model-hint").value,
           role: card.querySelector(".fb-role").value,
+          mirror_to_gateway_wan: card.querySelector(".fb-mirror-wan")?.value || "none",
+          mirror_ip_families: card.querySelector(".fb-mirror-ipfam")?.value || "both",
           poll_interval_seconds: parseInt(card.querySelector(".fb-poll").value, 10) || 20,
           verify_ssl: card.querySelector(".fb-ssl").checked,
         };
