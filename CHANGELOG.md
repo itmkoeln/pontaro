@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.33.0 (Build 40) — 2026-12-30 · *Milestone*
+**UniFi Network 11.2 WebUI Redesign (44 px Topbar, 54 px SVG-Icon-Rail, Activity-Chart & Signal-Density-Skala)**
+- Komplette Umstellung auf das flache **UniFi Network 11.2 Dark-Design** (`#0c0d10` / `#131418` / `#141519`) mit 44 px Topbar, 54 px SVG-Icon-Rail links und kompakten Tabellenzeilen mit grünen Status-Dots.
+- Vollbreiter **Activity-SVG-Graph** (Avg. Download in Blau `#3898ff`, Avg. Upload in Lila `#a87ffb`) sowie die **WiFi Signal Density Skala (`-90` bis `-30 dBm`)** direkt auf dem Dashboard.
+
 ## 1.32.0 (Build 39) — 2026-12-30 · *Milestone*
 **Vollständige pfSense CE / Plus Unterstützung (REST API v2) mit 100 % OPNsense-Parität**
 - **Neuer `PfsenseAdapter`** (`unifi_bridge/adapters/pfsense.py`) für `pfSense-pkg-RESTAPI` v2 (`X-API-Key` & Basic Auth): Dual-WAN (`wan`/`opt1`), 10G VMXNET3, IPv6, dpinger Latenz/Loss, ARP/DHCP, WireGuard/IPsec/OpenVPN VPN-Tunnel, Port-Forwards/NAT, System-Temperatur, Reboot, Firewall-Alias Block/Unblock, Traffic-Shaper-Limiter und natives pfSense-Update.

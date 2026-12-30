@@ -558,6 +558,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Volle Einbindung in Daemon, Importer (VLANs + Static DHCP), Bidirektionaler Exporter (VLANs + NAT), API-Secret-Redaction, WebUI (eigener pfSense-Tab + Filter) und portainer-stack.yml.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=33,
+        fix=0,
+        build=40,
+        date="2026-12-30",
+        kind="milestone",
+        title="UniFi Network 11.2 WebUI Redesign (44px Topbar, 54px Icon-Rail, Activity-Chart & Signal-Density-Skala)",
+        changes=(
+            "Pixel-treues UniFi Network 11.2 Dark-Design (#0c0d10 / #131418): 44px Topbar mit Network-Pill, 54px SVG-Icon-Rail links, flache Tabellenzeilen mit grünen Status-Dots.",
+            "Neuer vollbreiter Activity-SVG-Graph (Download in Blau #3898ff, Upload in Lila #a87ffb) sowie die UniFi-typische WiFi-Signal-Density-Leiste (-90 bis -30 dBm).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
