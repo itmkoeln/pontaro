@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.2 (Build 74) — 2026-12-30 · *Fix*
+**Interne UniFi-Inform-Model-Codes (`U7PRO`/`UAL6`/`UAP6MP`/`U7PG2`/`US24P250`) statt Marketing-Namen**
+- Übersetzt Marketing-Namen mit Bindestrich (`U7-Pro`, `U6-Lite`, `U6-Pro`, `UAP-AC-PRO`, `USW-Pro-24-PoE` etc.) in `payload.py` automatisch in die echten internen UniFi-Inform-Codes, damit FRITZ!Box-, Omada- und MikroTik-APs/Switches nicht mehr mit `HTTP 404` von UniFi Network 11.2 abgelehnt werden.
+- FRITZ!Boxen im Switch-Modus nutzen jetzt sauber `US8P60` statt des Gateway-Modells.
+
 ## 1.41.1 (Build 73) — 2026-12-30 · *Fix*
 **FRITZ!Box PPPoE-Fallback (`0.0.0.0`/`::`) & direktes Spiegeln der öffentlichen IPv4 in Gateway WAN1/WAN2**
 - Fragt `WANPPPConnection:1` jetzt auch dann ab, wenn `WANIPConnection:1` `0.0.0.0` oder `::` liefert (wichtig für Telekom PPPoE auf der 5690 Pro).

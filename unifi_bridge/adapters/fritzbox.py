@@ -728,11 +728,14 @@ class FritzboxAdapter(VendorAdapter):
             )
 
         role = self._resolve_role(ext_ip, vaps)
-        unifi_model = self._config.unifi_model or (
-            (profile.ap_unifi_model if role == DeviceRole.AP else profile.gateway_unifi_model)
-            if profile
-            else ("U6-Pro" if role == DeviceRole.AP else "UGW3")
-        )
+        if self._config.unifi_model:
+            unifi_model = self._config.unifi_model
+        elif role == DeviceRole.SWITCH:
+            unifi_model = "US8P60"
+        elif profile:
+            unifi_model = profile.ap_unifi_model if role == DeviceRole.AP else profile.gateway_unifi_model
+        else:
+            unifi_model = "U6-Pro" if role == DeviceRole.AP else "UXGPRO"
         mgmt_ip = urlparse(self._base_url).hostname or ""
 
         interfaces = [

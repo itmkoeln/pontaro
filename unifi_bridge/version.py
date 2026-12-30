@@ -1003,6 +1003,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Spiegelt die echte öffentliche IPv4 der FRITZ!Box jetzt direkt in target_iface.ip des Gateways (wan1.ip / wan2.ip / port_table), sodass UniFi die öffentlichen Adressen in der Internet-Ansicht direkt anzeigt.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=2,
+        build=74,
+        date="2026-12-30",
+        kind="fix",
+        title="Interne UniFi-Inform-Model-Codes (U7PRO/UAL6/UAP6MP/U7PG2/US24P250) statt Marketing-Namen (behebt HTTP 404 bei AP/Switch-Inform!)",
+        changes=(
+            "Übersetzt Marketing-Namen mit Bindestrich (z. B. U7-Pro, U6-Lite, U6-Pro, UAP-AC-PRO, USW-Pro-24-PoE) automatisch in die echten UniFi-Inform-Codes (U7PRO, UAL6, UAP6MP, U7PG2, US24P250), damit FRITZ!Box-, Omada- und MikroTik-APs/Switches sofort von UniFi Network 11.2 akzeptiert und adoptiert werden.",
+            "Setzt für FRITZ!Boxen im Switch-Modus jetzt sauber US8P60 statt des Gateway-Modells.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

@@ -8,6 +8,28 @@ from typing import Any
 from unifi_bridge.adapters.base import DeviceRole, DeviceSnapshot
 from unifi_bridge.protocol.state import DeviceAdoptState
 
+# Map human-friendly UniFi marketing SKUs (with hyphens) to the exact internal
+# Inform model codes accepted by UniFi Network 9/10/11 `/inform` (sending a
+# marketing SKU like "U7-Pro" or "U6-Lite" causes HTTP 404 on `/inform`).
+UNIFI_INFORM_MODEL_MAP: dict[str, str] = {
+    "U7-Pro": "U7PRO",
+    "U7-Pro-Max": "U7PM",
+    "U7-Pro-Wall": "U7PW",
+    "U7-Pro-XG": "UAPA6A9",
+    "U6-Pro": "UAP6MP",
+    "U6-Lite": "UAL6",
+    "U6-LR": "U6LR",
+    "U6-Mesh": "U6M",
+    "U6-IW": "U6IW",
+    "U6-Enterprise": "U6ENT",
+    "UAP-AC-PRO": "U7PG2",
+    "UAP-AC-LITE": "U7LT",
+    "USW-Pro-24-PoE": "US24P250",
+    "USW-Pro-48-PoE": "US48P500",
+    "USW-Aggregation": "USL8A",
+    "USW-Pro-Aggregation": "USAGGPRO",
+}
+
 # Current UniFi Controller target firmware versions per emulated model so bridged
 # devices report as "Up to Date" (overridden live whenever stat/device reports
 # `upgrade_to_firmware` from the actual UniFi Controller).
@@ -31,6 +53,19 @@ UNIFI_MODEL_TARGET_VERSIONS: dict[str, str] = {
     "USW-Pro-48-PoE": "7.0.50",
     "USW-Aggregation": "7.0.50",
     "USW-Pro-Aggregation": "7.0.50",
+    "UAL6": "6.6.77",
+    "U6LR": "6.6.77",
+    "UAP6MP": "6.6.77",
+    "U6PRO": "6.6.77",
+    "U6M": "6.6.77",
+    "U6IW": "6.6.77",
+    "U6ENT": "6.6.77",
+    "U7PG2": "6.6.77",
+    "U7LT": "6.6.77",
+    "U7PRO": "7.0.66",
+    "U7PM": "7.0.66",
+    "U7PW": "7.0.66",
+    "UAPA6A9": "8.9.6",
     "U6-Lite": "6.6.77",
     "U6-LR": "6.6.77",
     "U6-Pro": "6.6.77",
@@ -40,8 +75,13 @@ UNIFI_MODEL_TARGET_VERSIONS: dict[str, str] = {
     "U7-Pro": "7.0.66",
     "U7-Pro-Max": "7.0.66",
     "U7-Pro-Wall": "7.0.66",
-    "U7-Pro-XG": "7.0.66",
+    "U7-Pro-XG": "8.9.6",
 }
+
+
+def resolve_inform_model(model: str) -> str:
+    """Translate marketing SKU (e.g. 'U7-Pro') to UniFi's internal Inform model code ('U7PRO')."""
+    return UNIFI_INFORM_MODEL_MAP.get(model, model)
 
 
 def build_inform_payload(
@@ -57,11 +97,12 @@ def build_inform_payload(
     now = int(time.time())
     is_default = not state.adopted
 
+    inform_model = resolve_inform_model(snapshot.unifi_model)
     upd = snapshot.update_status
     reported_version = snapshot.firmware_version
     if align_unifi_firmware_version:
-        learned = (learned_model_versions or {}).get(snapshot.unifi_model)
-        ref = UNIFI_MODEL_TARGET_VERSIONS.get(snapshot.unifi_model)
+        learned = (learned_model_versions or {}).get(inform_model) or (learned_model_versions or {}).get(snapshot.unifi_model)
+        ref = UNIFI_MODEL_TARGET_VERSIONS.get(inform_model) or UNIFI_MODEL_TARGET_VERSIONS.get(snapshot.unifi_model)
         if learned:
             reported_version = learned
         elif ref:
@@ -78,7 +119,7 @@ def build_inform_payload(
         "mac": snapshot.mac,
         "ip": snapshot.ip,
         "netmask": snapshot.netmask,
-        "model": snapshot.unifi_model,
+        "model": inform_model,
         "model_display": snapshot.name,
         "hostname": snapshot.name,
         "version": reported_version,
