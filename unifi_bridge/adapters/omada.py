@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any
@@ -327,7 +328,10 @@ class OmadaAdapter(VendorAdapter):
                     sw_profile=sw_profile,
                 )
             elif role == DeviceRole.AP:
-                vaps = self._build_ap_vaps(dev_mac, wireless_by_ap.get(dev_mac, []))
+                vaps = self._build_ap_vaps(dev_mac, wireless_by_ap.get(dev_mac, []), dev=dev)
+
+            dev_temp = _parse_float(dev.get("temp") or dev.get("temperature")) if (dev.get("temp") is not None or dev.get("temperature") is not None) else None
+            dev_fan = _parse_int(dev.get("fanLevel")) if dev.get("fanLevel") is not None else None
 
             uplink_speed = ap_profile.uplink_speed_mbps if ap_profile else 1000
 
@@ -397,6 +401,8 @@ class OmadaAdapter(VendorAdapter):
                         loadavg_1=cpu_pct / 100.0,
                         loadavg_5=cpu_pct / 100.0,
                         loadavg_15=cpu_pct / 100.0,
+                        temperature_c=dev_temp,
+                        fan_level=dev_fan,
                     ),
                     interfaces=[
                         InterfaceInfo(
@@ -512,7 +518,46 @@ class OmadaAdapter(VendorAdapter):
             )
         return ports
 
-    def _build_ap_vaps(self, ap_mac: str, clients: list[dict[str, Any]]) -> list[VapInfo]:
+    def _build_ap_vaps(
+        self,
+        ap_mac: str,
+        clients: list[dict[str, Any]],
+        *,
+        dev: dict[str, Any] | None = None,
+    ) -> list[VapInfo]:
+        dev_obj = dev or {}
+        # Extract real per-radio RF utilization / interference / retries from Omada AP details
+        radio_rf: dict[str, dict[str, Any]] = {}
+        for radio_key, field_names in (
+            ("ng", ("wp2g", "radioTraffic2g", "rf2g")),
+            ("na", ("wp5g", "radioTraffic5g", "rf5g")),
+            ("6e", ("wp6g", "radioTraffic6g", "rf6g")),
+        ):
+            for fname in field_names:
+                block = dev_obj.get(fname)
+                if isinstance(block, dict):
+                    radio_rf[radio_key] = block
+                    break
+
+        def _apply_rf(vap: VapInfo) -> None:
+            rf = radio_rf.get(vap.radio) or {}
+            cu_tot = rf.get("channelUtil") if rf.get("channelUtil") is not None else rf.get("utilization")
+            if cu_tot is None and dev_obj.get("channelUtil") is not None:
+                cu_tot = dev_obj.get("channelUtil")
+            if cu_tot is not None:
+                vap.cu_total = max(0, min(100, _parse_int(cu_tot)))
+            if rf.get("txUtilization") is not None or rf.get("txUtil") is not None:
+                vap.cu_self_tx = max(0, min(100, _parse_int(rf.get("txUtilization") or rf.get("txUtil"))))
+            if rf.get("rxUtilization") is not None or rf.get("rxUtil") is not None:
+                vap.cu_self_rx = max(0, min(100, _parse_int(rf.get("rxUtilization") or rf.get("rxUtil"))))
+            if rf.get("txRetries") is not None:
+                vap.tx_retries = _parse_int(rf.get("txRetries"))
+            if rf.get("noise") is not None:
+                vap.noise_dbm = _parse_int(rf.get("noise"), -95)
+            sat = dev_obj.get("satisfaction") or rf.get("satisfaction")
+            if sat is not None:
+                vap.satisfaction = max(0, min(100, _parse_int(sat)))
+
         vaps_map: dict[tuple[str, str], VapInfo] = {}
         for cli in clients:
             raw_mac = cli.get("mac")
@@ -561,7 +606,11 @@ class OmadaAdapter(VendorAdapter):
             vap.tx_bytes += sta.tx_bytes
 
         if not vaps_map:
-            return [VapInfo(essid="Omada-AP", bssid=ap_mac, radio="na", channel=36, up=True)]
+            default_vap = VapInfo(essid="Omada-AP", bssid=ap_mac, radio="na", channel=36, up=True)
+            _apply_rf(default_vap)
+            return [default_vap]
+        for v in vaps_map.values():
+            _apply_rf(v)
         return list(vaps_map.values())
 
     # ------------------------------------------------------------------
@@ -661,6 +710,71 @@ class OmadaAdapter(VendorAdapter):
             name=port_name,
             poe_enable=enabled,
         )
+        return True
+
+    async def power_cycle_port(self, device: DeviceSnapshot, port_idx: int) -> bool:
+        """Real PoE power-cycle on an Omada switch port (disable PoE -> 3s -> re-enable PoE)."""
+        port_name = next((p.name for p in device.ports if p.port_idx == port_idx), f"Port {port_idx}")
+        logger.warning("Power-cycling PoE port %d on Omada switch %s", port_idx, device.name)
+        await self.apply_switch_port_config(device.mac, port_idx, name=port_name, poe_enable=False)
+        await asyncio.sleep(3.0)
+        await self.apply_switch_port_config(device.mac, port_idx, name=port_name, poe_enable=True)
+        return True
+
+    async def set_port_enabled(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        """Enable or disable a port on an Omada switch directly via Omada API."""
+        port = next((p for p in device.ports if p.port_idx == port_idx), None)
+        port_name = port.name if port else f"Port {port_idx}"
+        poe_en = port.poe_enable if port else False
+        await self.apply_switch_port_config(
+            device.mac,
+            port_idx,
+            name=port_name,
+            poe_enable=poe_en,
+            disable=not enabled,
+        )
+        return True
+
+    async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
+        """Blink device status LED on an Omada AP or Switch."""
+        omada_mac = _to_omada_mac(device.mac)
+        prefix = self._site_prefix()
+        path = (
+            f"{prefix}/devices/{omada_mac}/locate"
+            if self._config.auth_mode == "openapi"
+            else f"{prefix}/cmd/devices/{omada_mac}/locate"
+        )
+        await self._api_post(path, {"enable": enabled})
+        logger.info("Set Omada locate=%s on %s (%s)", enabled, device.name, omada_mac)
+        return True
+
+    async def set_client_rate_limit(
+        self,
+        device: DeviceSnapshot,
+        client_mac: str,
+        *,
+        down_kbps: int | None,
+        up_kbps: int | None,
+        client_ip: str | None = None,
+    ) -> bool:
+        """Apply or clear a per-client rate limit via Omada Controller API."""
+        omada_mac = _to_omada_mac(client_mac)
+        prefix = self._site_prefix()
+        headers = await self._ensure_auth()
+        enable = bool(down_kbps or up_kbps)
+        payload = {
+            "rateLimit": {
+                "enable": enable,
+                "downLimit": int(down_kbps or 0),
+                "upLimit": int(up_kbps or 0),
+                "downLimitEnable": bool(down_kbps),
+                "upLimitEnable": bool(up_kbps),
+            }
+        }
+        path = f"{prefix}/clients/{omada_mac}"
+        resp = await self._http.patch(path, json=payload, headers=headers)
+        resp.raise_for_status()
+        logger.info("Set Omada client %s rateLimit=%s", omada_mac, payload["rateLimit"])
         return True
 
     async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:

@@ -23,6 +23,10 @@ class SystemStats:
     loadavg_5: float = 0.0
     loadavg_15: float = 0.0
     temperature_c: float | None = None
+    fan_level: int | None = None  # 0-100 (%)
+    power_consumption_w: float | None = None
+    voltage_v: float | None = None
+    temperatures: list[dict[str, object]] = field(default_factory=list)
 
 
 @dataclass
@@ -54,8 +58,14 @@ class InterfaceInfo:
     is_wan2: bool = False
     rx_bytes: int = 0
     tx_bytes: int = 0
+    rx_bytes_r: float = 0.0
+    tx_bytes_r: float = 0.0
     rx_packets: int = 0
     tx_packets: int = 0
+    rx_packets_r: float = 0.0
+    tx_packets_r: float = 0.0
+    rx_broadcast: int = 0
+    rx_multicast: int = 0
     rx_errors: int = 0
     tx_errors: int = 0
     rx_dropped: int = 0
@@ -95,8 +105,14 @@ class PortInfo:
     is_uplink: bool = False
     rx_bytes: int = 0
     tx_bytes: int = 0
+    rx_bytes_r: float = 0.0
+    tx_bytes_r: float = 0.0
     rx_packets: int = 0
     tx_packets: int = 0
+    rx_packets_r: float = 0.0
+    tx_packets_r: float = 0.0
+    rx_broadcast: int = 0
+    rx_multicast: int = 0
     rx_errors: int = 0
     tx_errors: int = 0
     poe_capable: bool = False
@@ -146,6 +162,12 @@ class VapInfo:
     tx_bytes: int = 0
     rx_packets: int = 0
     tx_packets: int = 0
+    cu_total: int | None = None  # 0-100 % channel utilization
+    cu_self_rx: int | None = None
+    cu_self_tx: int | None = None
+    noise_dbm: int | None = None
+    tx_retries: int = 0
+    satisfaction: int | None = None  # 0-100 WiFi Experience score
     stations: list[StationInfo] = field(default_factory=list)
 
 
@@ -207,6 +229,7 @@ class DeviceSnapshot:
     gateway_health: GatewayHealth | None = None
     gateway_health_wan2: GatewayHealth | None = None
     update_status: UpdateStatus | None = None
+    locating: bool = False
 
 
 class VendorAdapter(ABC):
@@ -240,6 +263,30 @@ class VendorAdapter(ABC):
 
     async def set_port_poe(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
         """Toggle PoE output on a switch port if supported."""
+        return False
+
+    async def power_cycle_port(self, device: DeviceSnapshot, port_idx: int) -> bool:
+        """Power-cycle PoE output on a switch port (off -> brief pause -> on) if supported."""
+        return False
+
+    async def set_port_enabled(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        """Administratively enable or disable a switch port if supported."""
+        return False
+
+    async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
+        """Blink device status LED / locate beacon if supported."""
+        return False
+
+    async def set_client_rate_limit(
+        self,
+        device: DeviceSnapshot,
+        client_mac: str,
+        *,
+        down_kbps: int | None,
+        up_kbps: int | None,
+        client_ip: str | None = None,
+    ) -> bool:
+        """Apply or clear a per-client bandwidth limit (down/up in Kbps) if supported."""
         return False
 
     async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:

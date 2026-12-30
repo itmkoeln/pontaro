@@ -48,7 +48,7 @@ def build_inform_payload(
         "inform_url": state.inform_url or inform_url,
         "inform_ip": snapshot.ip,
         "isolated": False,
-        "locating": False,
+        "locating": snapshot.locating,
         "selfrun_beacon": True,
         "sys_stats": {
             "loadavg_1": f"{snapshot.sys_stats.loadavg_1:.2f}",
@@ -67,6 +67,13 @@ def build_inform_payload(
     if snapshot.sys_stats.temperature_c is not None:
         payload["general_temperature"] = int(round(snapshot.sys_stats.temperature_c))
         payload["has_temperature"] = True
+    if snapshot.sys_stats.temperatures:
+        payload["temps"] = snapshot.sys_stats.temperatures
+    if snapshot.sys_stats.fan_level is not None:
+        payload["has_fan"] = True
+        payload["fan_level"] = max(0, min(100, int(snapshot.sys_stats.fan_level)))
+    if snapshot.sys_stats.power_consumption_w is not None:
+        payload["total_used_power"] = round(snapshot.sys_stats.power_consumption_w, 2)
 
     if snapshot.interfaces:
         payload["if_table"] = [
@@ -279,8 +286,15 @@ def _serialize_port_entry(port: Any) -> dict[str, Any]:
         "is_uplink": port.is_uplink,
         "rx_bytes": port.rx_bytes,
         "tx_bytes": port.tx_bytes,
+        "rx_bytes-r": int(round(port.rx_bytes_r)),
+        "tx_bytes-r": int(round(port.tx_bytes_r)),
+        "bytes-r": int(round(port.rx_bytes_r + port.tx_bytes_r)),
         "rx_packets": port.rx_packets,
         "tx_packets": port.tx_packets,
+        "rx_packets-r": int(round(port.rx_packets_r)),
+        "tx_packets-r": int(round(port.tx_packets_r)),
+        "rx_broadcast": port.rx_broadcast,
+        "rx_multicast": port.rx_multicast,
         "rx_errors": port.rx_errors,
         "tx_errors": port.tx_errors,
         "port_poe": port.poe_capable,
@@ -339,7 +353,7 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
     for idx, vap in enumerate(snapshot.vaps):
         radio_name = "wifi0" if vap.radio == "ng" else ("wifi2" if vap.radio == "6e" else "wifi1")
         if vap.radio not in radios_seen:
-            radios_seen[vap.radio] = {
+            radio_entry: dict[str, Any] = {
                 "radio": vap.radio,
                 "name": radio_name,
                 "channel": vap.channel,
@@ -350,6 +364,17 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
                 "builtin_antenna": True,
                 "builtin_ant_gain": 4,
             }
+            if vap.cu_total is not None:
+                radio_entry["cu_total"] = vap.cu_total
+            if vap.cu_self_rx is not None:
+                radio_entry["cu_self_rx"] = vap.cu_self_rx
+            if vap.cu_self_tx is not None:
+                radio_entry["cu_self_tx"] = vap.cu_self_tx
+            if vap.noise_dbm is not None:
+                radio_entry["noise"] = vap.noise_dbm
+            if vap.satisfaction is not None:
+                radio_entry["satisfaction"] = vap.satisfaction
+            radios_seen[vap.radio] = radio_entry
 
         sta_table = [
             {
@@ -393,6 +418,8 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
                 "tx_bytes": vap.tx_bytes,
                 "rx_packets": vap.rx_packets,
                 "tx_packets": vap.tx_packets,
+                "tx_retries": vap.tx_retries,
+                **({"satisfaction": vap.satisfaction} if vap.satisfaction is not None else {}),
                 "sta_table": sta_table,
             }
         )

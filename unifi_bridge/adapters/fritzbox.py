@@ -473,6 +473,12 @@ class FritzboxAdapter(VendorAdapter):
             "urn:dslforum-org:service:WANIPConnection:1",
             "GetStatusInfo",
         ) or {}
+        dsl_stats = await self._try_soap_call(
+            "/upnp/control/wandslifconfig1",
+            "urn:dslforum-org:service:WANDSLInterfaceConfig:1",
+            "GetStatisticsTotal",
+        ) or {}
+        wan_crc_errors = _parse_int(dsl_stats.get("NewCRCErrors"))
 
         rx_bytes = _parse_int(wan_rx_res.get("NewTotalBytesReceived"))
         tx_bytes = _parse_int(wan_tx_res.get("NewTotalBytesSent"))
@@ -633,6 +639,7 @@ class FritzboxAdapter(VendorAdapter):
                 tx_bytes_r=tx_bytes_r,
                 rx_packets_r=rx_packets_r,
                 tx_packets_r=tx_packets_r,
+                rx_errors=wan_crc_errors,
             ),
             InterfaceInfo(
                 name="LAN",
@@ -685,6 +692,38 @@ class FritzboxAdapter(VendorAdapter):
             "Reboot",
         )
         return True
+
+    async def _set_wan_access(self, client_mac: str, client_ip: str | None, disallow: bool) -> bool:
+        target_ip = client_ip
+        if not target_ip:
+            host = await self._try_soap_call(
+                "/upnp/control/hosts",
+                "urn:dslforum-org:service:Hosts:1",
+                "GetSpecificHostEntry",
+                {"NewMACAddress": client_mac.upper()},
+            )
+            target_ip = (host or {}).get("NewIPAddress") or ""
+        if not target_ip:
+            logger.warning("Cannot %s %s on FRITZ!Box: IP unknown", "block" if disallow else "unblock", client_mac)
+            return False
+        await self._soap_call(
+            "/upnp/control/x_hostfilter",
+            "urn:dslforum-org:service:X_AVM-DE_HostFilter:1",
+            "DisallowWANAccessByIP",
+            {"NewIPv4Address": target_ip, "NewDisallow": "1" if disallow else "0"},
+        )
+        logger.info("FRITZ!Box HostFilter DisallowWANAccessByIP(%s) = %s", target_ip, disallow)
+        return True
+
+    async def block_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        return await self._set_wan_access(client_mac, client_ip, disallow=True)
+
+    async def unblock_client(
+        self, device: DeviceSnapshot, client_mac: str, client_ip: str | None = None
+    ) -> bool:
+        return await self._set_wan_access(client_mac, client_ip, disallow=False)
 
     async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:
         """Check AVM update servers via TR-064 UserInterface:1 (CheckUpdate + GetInfo)."""

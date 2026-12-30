@@ -192,11 +192,28 @@ class MikrotikAdapter(VendorAdapter):
         dev_name = self._config.name or str(identity.get("name") or board_name or "MikroTik")
 
         temp_c: float | None = None
+        fan_level: int | None = None
+        power_w: float | None = None
+        voltage_v: float | None = None
+        temperatures: list[dict[str, object]] = []
         if isinstance(health, list):
             for metric in health:
-                if isinstance(metric, dict) and "temp" in str(metric.get("name") or "").lower():
-                    temp_c = _parse_float(metric.get("value"))
-                    break
+                if not isinstance(metric, dict):
+                    continue
+                m_name = str(metric.get("name") or "").strip()
+                m_low = m_name.lower()
+                m_val = _parse_float(metric.get("value"))
+                if "temp" in m_low:
+                    temperatures.append({"name": m_name, "type": "cpu" if "cpu" in m_low else "board", "value": int(round(m_val))})
+                    if temp_c is None:
+                        temp_c = m_val
+                elif "fan" in m_low and "speed" in m_low:
+                    # Convert RPM (e.g. 4200 RPM) or direct percentage to 0-100 fan_level
+                    fan_level = min(100, int(round(m_val / 80.0))) if m_val > 100 else max(0, min(100, int(round(m_val))))
+                elif "power" in m_low and "consumption" in m_low:
+                    power_w = m_val
+                elif m_low == "voltage":
+                    voltage_v = m_val
 
         # IP address lookup by interface name
         ip_by_iface: dict[str, tuple[str, str]] = {}
@@ -320,6 +337,7 @@ class MikrotikAdapter(VendorAdapter):
         interfaces: list[InterfaceInfo] = []
         ports: list[PortInfo] = []
         self._poe_id_by_port_idx.clear()
+        self._port_name_by_idx: dict[int, str] = {}
         port_idx = 0
         detected_mac: str | None = None
 
@@ -369,6 +387,7 @@ class MikrotikAdapter(VendorAdapter):
 
             if if_type == "ether":
                 port_idx += 1
+                self._port_name_by_idx[port_idx] = if_name
                 poe = poe_by_name.get(if_name)
                 if poe and poe.get(".id"):
                     self._poe_id_by_port_idx[port_idx] = str(poe[".id"])
@@ -518,6 +537,10 @@ class MikrotikAdapter(VendorAdapter):
                     loadavg_5=cpu_pct / 100.0,
                     loadavg_15=cpu_pct / 100.0,
                     temperature_c=temp_c,
+                    fan_level=fan_level,
+                    power_consumption_w=power_w,
+                    voltage_v=voltage_v,
+                    temperatures=temperatures,
                 ),
                 interfaces=interfaces,
                 ports=ports,
@@ -751,6 +774,81 @@ class MikrotikAdapter(VendorAdapter):
         )
         resp.raise_for_status()
         logger.info("Set MikroTik %s port %d PoE=%s", device.name, port_idx, enabled)
+        return True
+
+    async def power_cycle_port(self, device: DeviceSnapshot, port_idx: int) -> bool:
+        poe_id = self._poe_id_by_port_idx.get(port_idx)
+        if not poe_id:
+            return False
+        resp = await self._http.post(
+            "/rest/interface/ethernet/poe/power-cycle",
+            json={"numbers": poe_id, "duration": "3s"},
+        )
+        resp.raise_for_status()
+        logger.warning("Power-cycled PoE port %d (%s) on MikroTik %s", port_idx, poe_id, device.name)
+        return True
+
+    async def set_port_enabled(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+        if_name = getattr(self, "_port_name_by_idx", {}).get(port_idx) or next(
+            (p.name for p in device.ports if p.port_idx == port_idx), None
+        )
+        if not if_name:
+            return False
+        resp = await self._http.patch(
+            f"/rest/interface/ethernet/{if_name}",
+            json={"disabled": "false" if enabled else "true"},
+        )
+        resp.raise_for_status()
+        logger.info("Set MikroTik %s port %s enabled=%s", device.name, if_name, enabled)
+        return True
+
+    async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
+        if not enabled:
+            return True
+        resp = await self._http.post("/rest/blink", json={"duration": "30s"})
+        resp.raise_for_status()
+        logger.info("Triggered 30s LED blink locate on MikroTik %s", device.name)
+        return True
+
+    async def set_client_rate_limit(
+        self,
+        device: DeviceSnapshot,
+        client_mac: str,
+        *,
+        down_kbps: int | None,
+        up_kbps: int | None,
+        client_ip: str | None = None,
+    ) -> bool:
+        target_ip = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        queue_name = f"pontaro-limit-{client_mac.lower().replace(':', '')}"
+        existing = await self._try_get("/rest/queue/simple") or []
+        existing_id = next(
+            (q.get(".id") for q in existing if isinstance(q, dict) and q.get("name") == queue_name),
+            None,
+        )
+        if not down_kbps and not up_kbps:
+            if existing_id:
+                resp = await self._http.delete(f"/rest/queue/simple/{existing_id}")
+                resp.raise_for_status()
+                return True
+            return False
+        if not target_ip:
+            logger.warning("Cannot rate-limit %s on MikroTik %s: IP unknown", client_mac, device.name)
+            return False
+        up_str = f"{up_kbps}k" if up_kbps else "0"
+        down_str = f"{down_kbps}k" if down_kbps else "0"
+        payload = {
+            "name": queue_name,
+            "target": f"{target_ip}/32",
+            "max-limit": f"{up_str}/{down_str}",
+            "comment": f"pontaro:{client_mac}",
+        }
+        if existing_id:
+            resp = await self._http.patch(f"/rest/queue/simple/{existing_id}", json=payload)
+        else:
+            resp = await self._http.put("/rest/queue/simple", json=payload)
+        resp.raise_for_status()
+        logger.info("Applied MikroTik Simple Queue %s (%s) on %s", queue_name, payload["max-limit"], device.name)
         return True
 
     async def check_update(self, device: DeviceSnapshot) -> UpdateStatus:

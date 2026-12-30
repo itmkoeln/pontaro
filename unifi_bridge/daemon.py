@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -42,6 +43,8 @@ class BridgeDaemon:
         self._owner_by_mac: dict[str, VendorAdapter] = {}
         self._adapter_errors: dict[str, str] = {}
         self._client_counters: dict[tuple[str, str], tuple[float, int, int]] = {}
+        self._port_counters: dict[tuple[str, int], tuple[float, int, int, int, int]] = {}
+        self._locating_macs: set[str] = set()
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -245,6 +248,7 @@ class BridgeDaemon:
         self._update_client_rates(snapshots)
 
         for snap in snapshots:
+            snap.locating = snap.mac in self._locating_macs
             enabled = self.is_device_enabled(snap.mac)
             if self.database is not None:
                 try:
@@ -271,6 +275,18 @@ class BridgeDaemon:
                     self._client_counters[key] = (now_mono, sta.rx_bytes, sta.tx_bytes)
 
             for port in snap.ports:
+                # Compute real per-port live throughput & packet rates for UniFi Switch Port graphs
+                pkey = (snap.mac, port.port_idx)
+                p_prev = self._port_counters.get(pkey)
+                if p_prev is not None:
+                    dt = now_mono - p_prev[0]
+                    if dt > 0.05:
+                        port.rx_bytes_r = max(0.0, (port.rx_bytes - p_prev[1]) / dt)
+                        port.tx_bytes_r = max(0.0, (port.tx_bytes - p_prev[2]) / dt)
+                        port.rx_packets_r = max(0.0, (port.rx_packets - p_prev[3]) / dt)
+                        port.tx_packets_r = max(0.0, (port.tx_packets - p_prev[4]) / dt)
+                self._port_counters[pkey] = (now_mono, port.rx_bytes, port.tx_bytes, port.rx_packets, port.tx_packets)
+
                 # Never attribute uplink transit traffic to a single MAC entry
                 if port.is_uplink:
                     for entry in port.mac_table:
@@ -330,6 +346,8 @@ class BridgeDaemon:
             return
 
         if cmd.cmd_type == "setparam":
+            # Apply real switch port overrides (enable/disable, PoE) if UniFi pushed system_cfg
+            await self._apply_unifi_port_overrides(cmd.params.get("system_cfg"), snapshot, adapter)
             # Immediately follow up with a fresh inform using the newly adopted authkey & cfgversion
             logger.info(
                 "Received setparam for %s (%s); sending confirmation inform",
@@ -403,7 +421,78 @@ class BridgeDaemon:
                 await adapter.unblock_client(snapshot, sta_mac, str(sta_ip) if sta_ip else None)
             return
 
+        if cmd.cmd_type == "power-cycle":
+            port_idx = int(cmd.params.get("port_idx") or 0)
+            if port_idx > 0:
+                ok = await adapter.power_cycle_port(snapshot, port_idx)
+                await self._log_db_event(
+                    "poe_power_cycle",
+                    f"PoE Power-Cycle auf {snapshot.name} Port {port_idx} (ok={ok})",
+                    vendor=snapshot.vendor,
+                    device_mac=snapshot.mac,
+                )
+            return
+
+        if cmd.cmd_type in ("set-locate", "unset-locate"):
+            enabled = cmd.cmd_type == "set-locate"
+            if enabled:
+                self._locating_macs.add(snapshot.mac)
+            else:
+                self._locating_macs.discard(snapshot.mac)
+            snapshot.locating = enabled
+            await adapter.set_locate(snapshot, enabled)
+            return
+
+        if cmd.cmd_type in ("port-enable", "port-disable"):
+            port_idx = int(cmd.params.get("port_idx") or 0)
+            if port_idx > 0:
+                await adapter.set_port_enabled(snapshot, port_idx, cmd.cmd_type == "port-enable")
+            return
+
+        if cmd.cmd_type == "set-client-limit":
+            sta_mac = str(cmd.params.get("mac") or "")
+            if sta_mac:
+                down_kbps = int(cmd.params["down_kbps"]) if cmd.params.get("down_kbps") is not None else None
+                up_kbps = int(cmd.params["up_kbps"]) if cmd.params.get("up_kbps") is not None else None
+                sta_ip = str(cmd.params["ip"]) if cmd.params.get("ip") else None
+                await adapter.set_client_rate_limit(
+                    snapshot,
+                    sta_mac,
+                    down_kbps=down_kbps,
+                    up_kbps=up_kbps,
+                    client_ip=sta_ip,
+                )
+            return
+
         logger.info("Unhandled UniFi controller command '%s' for %s", cmd.cmd_type, snapshot.mac)
+
+    async def _apply_unifi_port_overrides(
+        self,
+        system_cfg: Any,
+        snapshot: DeviceSnapshot,
+        adapter: VendorAdapter,
+    ) -> None:
+        """Parse UniFi switch.port.<idx>.status / .poe lines from system_cfg and push real changes."""
+        if not isinstance(system_cfg, str) or not snapshot.ports:
+            return
+        port_by_idx = {p.port_idx: p for p in snapshot.ports}
+        for line in system_cfg.splitlines():
+            line = line.strip()
+            m_status = re.match(r"^switch\.port\.(\d+)\.status=(enabled|disabled)$", line)
+            if m_status:
+                idx = int(m_status.group(1))
+                want_en = m_status.group(2) == "enabled"
+                port = port_by_idx.get(idx)
+                if port is not None and port.enable != want_en:
+                    await adapter.set_port_enabled(snapshot, idx, want_en)
+                continue
+            m_poe = re.match(r"^switch\.port\.(\d+)\.poe=(auto|off|pasv24)$", line)
+            if m_poe:
+                idx = int(m_poe.group(1))
+                want_poe = m_poe.group(2) != "off"
+                port = port_by_idx.get(idx)
+                if port is not None and port.poe_capable and port.poe_enable != want_poe:
+                    await adapter.set_port_poe(snapshot, idx, want_poe)
 
     def get_status(self) -> dict[str, Any]:
         states = self.state_store.all_states()

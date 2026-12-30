@@ -460,6 +460,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "MikroTik WiFi-Adapter erweitert um echte packets-Zähler sowie tx-rate/rx-rate Link-Geschwindigkeiten; Omada WiFi-Adapter um packetsDown/packetsUp.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=27,
+        fix=0,
+        build=33,
+        date="2026-12-30",
+        kind="milestone",
+        title="Paket A+B+C: Port-/AP-Graphen, Hardware-Health, PoE Power-Cycle, Locate, FRITZ!Box Block & Rate-Limits",
+        changes=(
+            "Paket A: Switch-Port Live-Traffic-Raten (rx_bytes-r/tx_bytes-r/rx_packets-r), Omada AP-Airtime/Interferenz/Retries (cu_total, cu_self_rx/tx, tx_retries, satisfaction), MikroTik Lüfter/Watt/Sensoren (fan_level, temps, total_used_power) und FRITZ!Box DSL-CRC-Fehler.",
+            "Paket B: Echter PoE Power-Cycle (Omada & MikroTik), Locate/LED-Blinken (Omada & MikroTik) sowie FRITZ!Box Client-Block/Unblock per TR-064 X_AVM-DE_HostFilter:1.",
+            "Paket C: Bidirektionales Port Enable/Disable & PoE-Override aus UniFi system_cfg / Befehlen sowie Client-Bandbreitenlimits (MikroTik Simple Queues & Omada Client Rate-Limits).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

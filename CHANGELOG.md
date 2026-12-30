@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.27.0 (Build 33) — 2026-12-30 · *Milestone*
+**Paket A+B+C: Port-/AP-Graphen, Hardware-Health, PoE Power-Cycle, Locate, FRITZ!Box Block & Rate-Limits**
+- **Paket A (Graphen & Health):** Switch-Port Live-Traffic-Raten (`rx_bytes-r`/`tx_bytes-r`/`rx_packets-r`), Omada AP-Airtime & WiFi-Experience (`cu_total`, `cu_self_rx/tx`, `tx_retries`, `satisfaction`), MikroTik Lüfter/Watt/Temp-Sensoren (`fan_level`, `temps`, `total_used_power`) und FRITZ!Box DSL-CRC-Fehler.
+- **Paket B (Alltags-Buttons aus UniFi):** Echter PoE Power-Cycle (`power-cycle` auf Omada & MikroTik), Locate/LED-Blinken (`set-locate`/`unset-locate` auf Omada & MikroTik) sowie FRITZ!Box Client-Block/Unblock per TR-064 `X_AVM-DE_HostFilter:1#DisallowWANAccessByIP`.
+- **Paket C (Bidirektionale Steuerung):** Port Enable/Disable & PoE-Overrides direkt aus UniFi `system_cfg` (`setparam`) / Befehlen sowie Client-Bandbreitenlimits (MikroTik `/rest/queue/simple` & Omada Client Rate-Limits).
+
 ## 1.26.0 (Build 32) — 2026-12-30 · *Milestone*
 **Live-Client-Traffic-Graphen (`rx_bytes-r` / `tx_bytes-r`) für WLAN- & Kabel-Clients**
 - **Echte Live-Durchsatzraten für WLAN-Clients:** `BridgeDaemon` berechnet aus aufeinanderfolgenden echten Byte-Zählern die realen Raten `rx_bytes-r`, `tx_bytes-r` und `bytes-r` und pusht sie in `vap_table[].sta_table[]` (für UniFi v8/v9 Client-Activity & Echtzeit-Graphen).
