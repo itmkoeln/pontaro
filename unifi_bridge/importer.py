@@ -630,15 +630,25 @@ async def apply_import(
     error_count = 0
 
     try:
-        # Fetch existing UniFi devices once for rename resolution
+        # Fetch existing UniFi devices & networks once for rename resolution and WAN failover priority
         existing_devs = await api.list_devices()
         dev_by_mac = {str(d.get("mac") or "").lower(): d for d in existing_devs if d.get("mac")}
+        existing_nets = await api.list_networks()
+        used_wan_priorities: set[int] = {
+            int(n["wan_failover_priority"])
+            for n in existing_nets
+            if n.get("purpose") == "wan" and n.get("wan_failover_priority") is not None
+        }
 
         for net in bundle.networks:
             try:
                 if net.purpose in ("wan", "wan2"):
                     is_w2 = net.purpose == "wan2"
                     wan_mode = (config.opnsense.wan_mode if config.opnsense else "failover")
+                    desired_prio = 2 if is_w2 else 1
+                    while desired_prio in used_wan_priorities:
+                        desired_prio += 1
+                    used_wan_priorities.add(desired_prio)
                     payload = {
                         "name": net.name,
                         "purpose": "wan",
@@ -648,7 +658,7 @@ async def apply_import(
                         "wan_dns_preference": "auto",
                         "wan_load_balance_type": "weighted" if wan_mode == "load_balance" else "failover-only",
                         "wan_load_balance_weight": 50,
-                        "wan_failover_priority": 2 if is_w2 else 1,
+                        "wan_failover_priority": desired_prio,
                         "report_wan_event": True,
                         "wan_provider_capabilities": {
                             "download_kilobits_per_second": 1000000,

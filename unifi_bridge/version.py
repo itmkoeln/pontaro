@@ -901,6 +901,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Verhindert das Auto-Learn von UniFi-OS-4.x/6.x-Versionen für UXGPRO (hält UXGPRO im Inform-Modus mit aktivem Port Manager & port_table).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=14,
+        build=66,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO ethernet_table (eth0..eth3 mit eindeutigen MACs, behebt ifname-Validierungsfehler) & freie WAN-Failover-Priorität im Importer",
+        changes=(
+            "Sendet ethernet_table (eth0..eth3 mit 4 strikt eindeutigen Port-MACs) zusammen mit if_table und port_table im Inform-Modus, damit UniFis Settings->Internet-UI beim Speichern gültige eth[0-9]{1,2}-ifnames übermittelt.",
+            "Config-Importer wählt automatisch die nächste freie wan_failover_priority, um api.err.WanFailOverPriorityAlreadyExists zu vermeiden.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

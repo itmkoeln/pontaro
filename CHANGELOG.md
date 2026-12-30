@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.14 (Build 66) — 2026-12-30 · *Fix*
+**`UXGPRO` `ethernet_table` (behebt `ifname`-Validierungsfehler `eth[0-9]{1,2}`) & freie WAN-Failover-Priorität**
+- Sendet `ethernet_table` (`eth0..eth3` mit 4 strikt eindeutigen Port-MACs) im Inform-Modus, sodass UniFis *Settings → Internet*-UI beim Speichern gültige `eth0..eth3`-`ifname`-Werte übermittelt.
+- Importer ermittelt automatisch eine freie `wan_failover_priority` (behebt `WanFailOverPriorityAlreadyExists`).
+
 ## 1.39.13 (Build 65) — 2026-12-30 · *Fix*
 **`UXGPRO` Inform-WAN-Verknüpfung (`if_table` `eth0..eth3` + Schutz vor `6.x` RabbitMQ-Modus)**
 - Sendet `if_table` mit `eth0..eth3` exakt passend zu `ethernet_overrides` (`eth2=WAN`, `eth3=WAN2`), damit UniFi 11.2 `wan1`/`wan2`, `Port`, `Uptime`, `Latency` und `Downstream-/Upstream-Aktivität` aus den Inform-Paketen ableitet.
