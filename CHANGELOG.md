@@ -8,6 +8,14 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.35.1 (Build 43) — 2026-12-30 · *Fix*
+**Production-Stability-Patch & Nginx Proxy Manager Portainer-Stack**
+- **API-Error-Handling gehärtet:** Alle 11 Aktions-Endpunkte (`locate`, `speedtest`, `rf-scan`, `ports/toggle`, `ports/power-cycle`, `reboot`, `clients/kick|block|rate-limit`, `omada/ports/validate`, `mikrotik/ports/apply`) liefern bei ungültigen Eingaben oder temporären Gerätefehlern sauberes JSON `400`/`502` statt unbehandelter `500`-Tracebacks.
+- **24/7 Memory-Stabilität:** Automatisches TTL-Pruning für `_client_counters`, `_port_counters` (1 h) und `_alert_last_sent` (24 h) im `BridgeDaemon` verhindert unbegrenztes Speicherwachstum (z. B. durch WiFi-MAC-Randomisierung).
+- **Webhook-Secret-Maskierung:** `alerts.webhook_url` wird in `GET /api/config` ab sofort als `__REDACTED__` maskiert und bei `PUT /api/config` verlustfrei wiederhergestellt.
+- **TLS-fähiger Docker-Healthcheck:** `Dockerfile` und `portainer-stack.yml` prüfen automatisch `https://`, sobald natives TLS (`API_TLS_CERTFILE` + `API_TLS_KEYFILE`) aktiviert ist.
+- **Nginx Proxy Manager Stack:** Neuer gehärteter Stack `portainer-stack-npm.yml` ohne offenen Host-Port `8090`, mit isoliertem `pontaro_internal`-DB-Netz, externem `npm_proxy`-Netz, `no-new-privileges:true` und JSON-Log-Rotation.
+
 ## 1.35.0 (Build 42) — 2026-12-30 · *Milestone*
 **Eingebettete Komponenten-Assistenten direkt in jedem Hersteller-Tab**
 - Jeder Konfigurations-Tab (**UniFi Controller**, **OPNsense**, **pfSense**, **TP-Link Omada**, **MikroTik RouterOS** und **AVM FRITZ!Box**) besitzt ab sofort seinen eigenen aufklappbaren **Komponenten-Assistenten** mit exakter Schritt-für-Schritt-Anleitung und 1-Klick-CLI-Kopierbefehlen — jederzeit nutzbar, auch beim späteren Nachrüsten einzelner Geräte.

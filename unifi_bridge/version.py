@@ -596,6 +596,22 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Jeder einzelne Konfigurations-Tab (UniFi Controller, OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, AVM FRITZ!Box) enthält ab sofort einen eigenen aufklappbaren Komponenten-Assistenten mit Checklisten & 1-Klick-CLI-Kopierbefehlen — jederzeit nutzbar, nicht nur beim First Run.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=35,
+        fix=1,
+        build=43,
+        date="2026-12-30",
+        kind="fix",
+        title="Production-Stability-Patch (API-Error-Handling, Cache-TTL-Pruning, Webhook-Redaction, TLS-Healthcheck & NPM Portainer Stack)",
+        changes=(
+            "11 API-Aktionshandler (Locate, Speedtest, RF-Scan, Port-Toggle/Power-Cycle, Reboot, Client-Kick/Block/Rate-Limit, Port-Plan) liefern bei ungültigen Eingaben oder Gerätefehlern sauberes JSON 400/502 statt HTTP 500.",
+            "TTL-Pruning für _client_counters, _port_counters und _alert_last_sent im BridgeDaemon verhindert unbegrenztes Speicherwachstum im 24/7-Dauerbetrieb.",
+            "alerts.webhook_url wird in /api/config sauber maskiert (__REDACTED__) und beim Speichern wiederhergestellt.",
+            "Dockerfile- und Portainer-Healthcheck prüfen automatisch HTTPS, sobald API_TLS_CERTFILE + API_TLS_KEYFILE gesetzt sind.",
+            "Neuer gehärteter Portainer-Stack portainer-stack-npm.yml für den Betrieb hinter Nginx Proxy Manager (ohne offenen Host-Port 8090, isoliertes DB-Netz, Log-Rotation).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

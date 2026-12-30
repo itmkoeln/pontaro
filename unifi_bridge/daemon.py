@@ -126,6 +126,9 @@ class BridgeDaemon:
             self._snapshots.clear()
             self._owner_by_mac.clear()
             self._adapter_errors.clear()
+            self._client_counters.clear()
+            self._port_counters.clear()
+            self._alert_last_sent.clear()
             self._stop_event = asyncio.Event()
             self._build_adapters()
             await self.start()
@@ -339,6 +342,28 @@ class BridgeDaemon:
                             entry["tx_bytes-r"] = int(round(tx_r))
                             entry["bytes-r"] = int(round(rx_r + tx_r))
                     self._client_counters[key] = (now_mono, rx_b, tx_b)
+        self._prune_stale_caches(now_mono)
+
+    def _prune_stale_caches(
+        self,
+        now_mono: float | None = None,
+        *,
+        counter_ttl_s: float = 3600.0,
+        alert_ttl_s: float = 86400.0,
+    ) -> int:
+        """Evict departed client/port counters and expired alert dedup keys to keep 24/7 memory bounded."""
+        now = time.monotonic() if now_mono is None else now_mono
+        removed = 0
+        for key in [k for k, v in self._client_counters.items() if now - v[0] > counter_ttl_s]:
+            self._client_counters.pop(key, None)
+            removed += 1
+        for key in [k for k, v in self._port_counters.items() if now - v[0] > counter_ttl_s]:
+            self._port_counters.pop(key, None)
+            removed += 1
+        for key in [k for k, ts in self._alert_last_sent.items() if now - ts > alert_ttl_s]:
+            self._alert_last_sent.pop(key, None)
+            removed += 1
+        return removed
 
     async def _inform_device(self, snapshot: DeviceSnapshot, adapter: VendorAdapter) -> None:
         try:

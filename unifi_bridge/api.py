@@ -62,6 +62,9 @@ def _redact_config(cfg_dict: dict[str, Any]) -> dict[str, Any]:
     if isinstance(out.get("api"), dict) and out["api"].get("admin_password"):
         out["api"]["admin_password"] = REDACTED_SENTINEL
 
+    if isinstance(out.get("alerts"), dict) and out["alerts"].get("webhook_url"):
+        out["alerts"]["webhook_url"] = REDACTED_SENTINEL
+
     if isinstance(out.get("unifi"), dict):
         for key in ("password", "api_key"):
             if out["unifi"].get(key):
@@ -100,6 +103,7 @@ def _restore_redacted_secrets(incoming: dict[str, Any], existing: dict[str, Any]
                 inc_sec[key] = ext_sec.get(key)
 
     _restore_field("api", "admin_password")
+    _restore_field("alerts", "webhook_url")
     _restore_field("unifi", "password")
     _restore_field("unifi", "api_key")
     _restore_field("opnsense", "api_secret")
@@ -417,13 +421,18 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         )
 
     async def handle_omada_ports_validate(request: web.Request) -> web.Response:
-        body = await request.json()
-        model_key = str(body.get("model_key") or "")
-        profile = _all_switch_profiles().get(model_key)
-        if profile is None:
-            return web.json_response({"error": f"Unbekanntes Switch-Modell: {model_key}"}, status=400)
-        ports = body.get("ports") or []
-        return web.json_response(validate_port_plan(profile, ports))
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            model_key = str(body.get("model_key") or "")
+            profile = _all_switch_profiles().get(model_key)
+            if profile is None:
+                return web.json_response({"error": f"Unbekanntes Switch-Modell: {model_key}"}, status=400)
+            ports = body.get("ports") or []
+            return web.json_response(validate_port_plan(profile, ports))
+        except (ValueError, TypeError, KeyError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
     async def handle_omada_ports_apply(request: web.Request) -> web.Response:
         body = await request.json()
@@ -553,9 +562,14 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             return web.json_response({"error": str(exc)}, status=400)
 
     async def handle_locate_device(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
-        body = await request.json() if request.can_read_body else {}
-        enabled = bool(body.get("enabled", True))
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+            body = await request.json() if request.can_read_body else {}
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            enabled = bool(body.get("enabled", True))
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
@@ -565,16 +579,25 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         else:
             daemon._locating_macs.discard(mac)
         snap.locating = enabled
-        ok = await adapter.set_locate(snap, enabled)
+        try:
+            ok = await adapter.set_locate(snap, enabled)
+        except Exception as exc:
+            return web.json_response({"error": f"Locate fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": mac, "locating": enabled, "ok": ok})
 
     async def handle_speedtest_device(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
             return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
-        res = await adapter.run_speedtest(snap)
+        try:
+            res = await adapter.run_speedtest(snap)
+        except Exception as exc:
+            return web.json_response({"error": f"Speedtest fehlgeschlagen: {exc}"}, status=502)
         if res is None:
             return web.json_response({"error": "Speedtest auf diesem Gerät nicht verfügbar"}, status=400)
         snap.speedtest = res
@@ -590,17 +613,22 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
 
     async def handle_mikrotik_ports_apply(request: web.Request) -> web.Response:
         """Push validated switch port plan (enable, PoE, PVID, tagged VLANs) live to a MikroTik RouterOS switch."""
-        body = await request.json()
-        model_key = str(body.get("model_key") or "")
-        switch_mac = str(body.get("switch_mac") or "").strip()
-        ports = body.get("ports") or []
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            model_key = str(body.get("model_key") or "")
+            switch_mac = str(body.get("switch_mac") or "").strip()
+            ports = body.get("ports") or []
+            target_mac = normalize_mac(switch_mac) if switch_mac else None
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         profile = _all_switch_profiles().get(model_key)
         if profile is None or profile.vendor != "mikrotik":
             return web.json_response({"error": f"Ungültiges MikroTik-Modell: {model_key}"}, status=400)
         validation = validate_port_plan(profile, ports)
         if not validation["valid"]:
             return web.json_response({"error": "Port-Plan ungültig", "validation": validation}, status=422)
-        target_mac = normalize_mac(switch_mac) if switch_mac else None
         snap = daemon._snapshots.get(target_mac) if target_mac else None
         adapter = daemon._owner_by_mac.get(target_mac) if target_mac else None
         if snap is None or not isinstance(adapter, MikrotikAdapter):
@@ -609,50 +637,75 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                 status=400,
             )
         applied = 0
-        for p in ports:
-            idx = int(p["port_idx"])
-            await adapter.set_port_enabled(snap, idx, not bool(p.get("disable", False)))
-            if p.get("poe_enable") is not None:
-                await adapter.set_port_poe(snap, idx, bool(p.get("poe_enable")))
-            if p.get("pvid") is not None or p.get("tagged_vlans"):
-                await adapter.set_port_vlan(
-                    snap,
-                    idx,
-                    pvid=int(p["pvid"]) if p.get("pvid") is not None else None,
-                    tagged_vlans=[int(v) for v in (p.get("tagged_vlans") or [])] or None,
-                )
-            applied += 1
+        try:
+            for p in ports:
+                idx = int(p["port_idx"])
+                await adapter.set_port_enabled(snap, idx, not bool(p.get("disable", False)))
+                if p.get("poe_enable") is not None:
+                    await adapter.set_port_poe(snap, idx, bool(p.get("poe_enable")))
+                if p.get("pvid") is not None or p.get("tagged_vlans"):
+                    await adapter.set_port_vlan(
+                        snap,
+                        idx,
+                        pvid=int(p["pvid"]) if p.get("pvid") is not None else None,
+                        tagged_vlans=[int(v) for v in (p.get("tagged_vlans") or [])] or None,
+                    )
+                applied += 1
+        except (ValueError, TypeError, KeyError) as exc:
+            return web.json_response({"error": f"Ungültiger Port-Eintrag: {exc}"}, status=400)
+        except Exception as exc:
+            return web.json_response({"error": f"MikroTik Port-Push fehlgeschlagen: {exc}", "applied": applied}, status=502)
         return web.json_response({"ok": True, "vendor": "mikrotik", "applied": applied, "validation": validation})
 
     async def handle_port_power_cycle(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
-        port_idx = int(request.match_info["port_idx"])
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+            port_idx = int(request.match_info["port_idx"])
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
             return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
-        ok = await adapter.power_cycle_port(snap, port_idx)
+        try:
+            ok = await adapter.power_cycle_port(snap, port_idx)
+        except Exception as exc:
+            return web.json_response({"error": f"PoE Power-Cycle fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": mac, "port_idx": port_idx, "ok": ok})
 
     async def handle_port_toggle(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
-        port_idx = int(request.match_info["port_idx"])
-        body = await request.json() if request.can_read_body else {}
-        enabled = bool(body.get("enabled", True))
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+            port_idx = int(request.match_info["port_idx"])
+            body = await request.json() if request.can_read_body else {}
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            enabled = bool(body.get("enabled", True))
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
             return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
-        ok = await adapter.set_port_enabled(snap, port_idx, enabled)
+        try:
+            ok = await adapter.set_port_enabled(snap, port_idx, enabled)
+        except Exception as exc:
+            return web.json_response({"error": f"Port-Umschaltung fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": mac, "port_idx": port_idx, "enabled": enabled, "ok": ok})
 
     async def handle_reboot_device(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
             return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
-        ok = await adapter.reboot_device(snap)
+        try:
+            ok = await adapter.reboot_device(snap)
+        except Exception as exc:
+            return web.json_response({"error": f"Reboot fehlgeschlagen: {exc}"}, status=502)
         if daemon.database is not None:
             await daemon.database.log_event("device_reboot", f"Manueller Reboot für {snap.name} ({mac})", vendor=snap.vendor, device_mac=mac)
         return web.json_response({"mac": mac, "rebooted": ok})
@@ -664,41 +717,65 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         return web.json_response(daemon.get_topology())
 
     async def handle_client_kick(request: web.Request) -> web.Response:
-        c_mac = normalize_mac(request.match_info["mac"])
-        body = await request.json() if request.can_read_body else {}
-        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+        try:
+            c_mac = normalize_mac(request.match_info["mac"])
+            body = await request.json() if request.can_read_body else {}
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(dev_mac)
         adapter = daemon._owner_by_mac.get(dev_mac)
         if snap is None or adapter is None:
             return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
-        ok = await adapter.kick_client(snap, c_mac)
+        try:
+            ok = await adapter.kick_client(snap, c_mac)
+        except Exception as exc:
+            return web.json_response({"error": f"Client-Kick fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": c_mac, "ok": ok})
 
     async def handle_client_block(request: web.Request) -> web.Response:
-        c_mac = normalize_mac(request.match_info["mac"])
-        body = await request.json() if request.can_read_body else {}
-        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
-        blocked = bool(body.get("blocked", True))
-        c_ip = str(body.get("ip") or "") or None
+        try:
+            c_mac = normalize_mac(request.match_info["mac"])
+            body = await request.json() if request.can_read_body else {}
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+            blocked = bool(body.get("blocked", True))
+            c_ip = str(body.get("ip") or "") or None
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(dev_mac)
         adapter = daemon._owner_by_mac.get(dev_mac)
         if snap is None or adapter is None:
             return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
-        ok = await (adapter.block_client(snap, c_mac, c_ip) if blocked else adapter.unblock_client(snap, c_mac, c_ip))
+        try:
+            ok = await (adapter.block_client(snap, c_mac, c_ip) if blocked else adapter.unblock_client(snap, c_mac, c_ip))
+        except Exception as exc:
+            return web.json_response({"error": f"Client-Block fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": c_mac, "blocked": blocked, "ok": ok})
 
     async def handle_client_rate_limit(request: web.Request) -> web.Response:
-        c_mac = normalize_mac(request.match_info["mac"])
-        body = await request.json() if request.can_read_body else {}
-        dev_mac = normalize_mac(str(body.get("device_mac") or ""))
-        down_kbps = int(body["down_kbps"]) if body.get("down_kbps") not in (None, "", 0) else None
-        up_kbps = int(body["up_kbps"]) if body.get("up_kbps") not in (None, "", 0) else None
-        c_ip = str(body.get("ip") or "") or None
+        try:
+            c_mac = normalize_mac(request.match_info["mac"])
+            body = await request.json() if request.can_read_body else {}
+            if not isinstance(body, dict):
+                return web.json_response({"error": "JSON-Objekt erforderlich"}, status=400)
+            dev_mac = normalize_mac(str(body.get("device_mac") or ""))
+            down_kbps = int(body["down_kbps"]) if body.get("down_kbps") not in (None, "", 0) else None
+            up_kbps = int(body["up_kbps"]) if body.get("up_kbps") not in (None, "", 0) else None
+            c_ip = str(body.get("ip") or "") or None
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(dev_mac)
         adapter = daemon._owner_by_mac.get(dev_mac)
         if snap is None or adapter is None:
             return web.json_response({"error": "Zielgerät nicht gefunden"}, status=404)
-        ok = await adapter.set_client_rate_limit(snap, c_mac, down_kbps=down_kbps, up_kbps=up_kbps, client_ip=c_ip)
+        try:
+            ok = await adapter.set_client_rate_limit(snap, c_mac, down_kbps=down_kbps, up_kbps=up_kbps, client_ip=c_ip)
+        except Exception as exc:
+            return web.json_response({"error": f"Rate-Limit fehlgeschlagen: {exc}"}, status=502)
         return web.json_response({"mac": c_mac, "down_kbps": down_kbps, "up_kbps": up_kbps, "ok": ok})
 
     async def handle_sync_bandwidth_profiles(_request: web.Request) -> web.Response:
@@ -709,12 +786,18 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             return web.json_response({"error": str(exc)}, status=400)
 
     async def handle_rf_scan(request: web.Request) -> web.Response:
-        mac = normalize_mac(request.match_info["mac"])
+        try:
+            mac = normalize_mac(request.match_info["mac"])
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         snap = daemon._snapshots.get(mac)
         adapter = daemon._owner_by_mac.get(mac)
         if snap is None or adapter is None:
             return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
-        results = await adapter.run_rf_scan(snap)
+        try:
+            results = await adapter.run_rf_scan(snap)
+        except Exception as exc:
+            return web.json_response({"error": f"RF-Scan fehlgeschlagen: {exc}"}, status=502)
         snap.scan_table = results
         return web.json_response(
             {

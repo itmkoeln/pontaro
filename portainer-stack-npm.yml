@@ -1,0 +1,205 @@
+# ==============================================================================
+# Portainer Stack — Pontaro v1.35.1 (Build 43) + PostgreSQL 16
+# Optimiert für den Betrieb hinter Nginx Proxy Manager (NPM)
+# ==============================================================================
+# Architektur & Sicherheit:
+#   - Kein direkt exponierter Host-Port (8090 nur intern via Docker-Netzwerk).
+#   - PostgreSQL hängt ausschließlich im isolierten Netz `pontaro_internal`
+#     (nicht erreichbar für NPM oder andere Container im Proxy-Netz).
+#   - TLS/HTTPS-Terminierung (Let's Encrypt / eigenes Zertifikat) erfolgt
+#     vollständig durch Nginx Proxy Manager -> intern HTTP auf `pontaro:8090`.
+#   - Pontaro nutzt das Proxy-Bridge-Netz für ausgehende API-Calls zu
+#     UniFi Controller, OPNsense, pfSense, Omada, MikroTik & FRITZ!Box.
+#
+# Voraussetzungen auf dem Docker-Host / in Portainer:
+#   1. Image einmalig bauen (oder aus eigener Registry ziehen):
+#        docker build -t pontaro:latest .
+#   2. Namen des bestehenden NPM-Docker-Netzwerks prüfen (Portainer -> Networks),
+#      z. B. `npm_default`, `nginx-proxy-manager_default` oder `proxy`.
+#      Falls noch keines existiert:
+#        docker network create npm_proxy
+#      (und den NPM-Container zusätzlich in dieses Netz hängen).
+#   3. Diesen Stack in Portainer unter "Stacks -> Add stack -> Web editor" einfügen.
+#   4. Unter "Environment variables" mindestens setzen:
+#        NPM_NETWORK=<name-deines-npm-netzwerks>
+#        POSTGRES_PASSWORD=<starkes-db-passwort>
+#        PONTARO_ADMIN_USER=admin
+#        PONTARO_ADMIN_PASS=<starkes-webui-passwort>
+#   5. In Nginx Proxy Manager einen neuen Proxy Host anlegen:
+#        Domain Names:        pontaro.deine-domain.de
+#        Scheme:              http
+#        Forward Hostname/IP: pontaro
+#        Forward Port:        8090
+#        Block Common Exploits: Aktiv
+#        Websockets Support:    Aktiv
+#        SSL:                 Force SSL + HTTP/2 + HSTS
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pontaro-db
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pontaro}
+      POSTGRES_USER: ${POSTGRES_USER:-pontaro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+    volumes:
+      - pontaro_pgdata:/var/lib/postgresql/data
+    networks:
+      - pontaro_internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pontaro} -d ${POSTGRES_DB:-pontaro}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  pontaro:
+    image: ${PONTARO_IMAGE:-pontaro:latest}
+    container_name: pontaro
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Kein Host-Port-Mapping: Zugriff läuft ausschließlich über Nginx Proxy Manager
+    expose:
+      - "8090"
+    networks:
+      - pontaro_internal
+      - npm_proxy
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-pontaro}:${POSTGRES_PASSWORD:-changeme_strong_password}@postgres:5432/${POSTGRES_DB:-pontaro}"
+      STATE_FILE: /data/state.json
+      RUNTIME_CONFIG_FILE: /data/config.json
+      API_ENABLED: "true"
+      API_HOST: "0.0.0.0"
+      API_PORT: "8090"
+
+      # Authentifizierung & Alerting (TLS übernimmt Nginx Proxy Manager!)
+      PONTARO_ADMIN_USER: ${PONTARO_ADMIN_USER:-admin}
+      PONTARO_ADMIN_PASS: ${PONTARO_ADMIN_PASS:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+
+      # --- UniFi Network Controller ---
+      UNIFI_INFORM_URL: ${UNIFI_INFORM_URL:-http://10.11.0.251:8080/inform}
+      UNIFI_CIPHER: ${UNIFI_CIPHER:-gcm}
+      UNIFI_COMPRESS: ${UNIFI_COMPRESS:-true}
+      UNIFI_VERIFY_SSL: ${UNIFI_VERIFY_SSL:-false}
+      UNIFI_INFORM_INTERVAL: ${UNIFI_INFORM_INTERVAL:-15}
+      UNIFI_ALLOW_UPDATES: ${UNIFI_ALLOW_UPDATES:-false}
+      UNIFI_CONTROLLER_URL: ${UNIFI_CONTROLLER_URL:-}
+      UNIFI_SITE: ${UNIFI_SITE:-default}
+      UNIFI_IS_OS: ${UNIFI_IS_OS:-auto}
+      UNIFI_API_KEY: ${UNIFI_API_KEY:-}
+      UNIFI_USERNAME: ${UNIFI_USERNAME:-}
+      UNIFI_PASSWORD: ${UNIFI_PASSWORD:-}
+
+      # --- OPNsense Gateway ---
+      OPNSENSE_ENABLED: ${OPNSENSE_ENABLED:-false}
+      OPNSENSE_NAME: ${OPNSENSE_NAME:-OPNsense-GW}
+      OPNSENSE_URL: ${OPNSENSE_URL:-https://10.11.0.1}
+      OPNSENSE_API_KEY: ${OPNSENSE_API_KEY:-}
+      OPNSENSE_API_SECRET: ${OPNSENSE_API_SECRET:-}
+      OPNSENSE_VERIFY_SSL: ${OPNSENSE_VERIFY_SSL:-false}
+      OPNSENSE_UNIFI_MODEL: ${OPNSENSE_UNIFI_MODEL:-UXGPRO}
+      OPNSENSE_WAN_INTERFACE: ${OPNSENSE_WAN_INTERFACE:-wan}
+      OPNSENSE_WAN2_INTERFACE: ${OPNSENSE_WAN2_INTERFACE:-opt1}
+      OPNSENSE_BLOCK_ALIAS: ${OPNSENSE_BLOCK_ALIAS:-unifi_bridge_blocked}
+
+      # --- pfSense CE / Plus Gateway (REST API v2) ---
+      PFSENSE_ENABLED: ${PFSENSE_ENABLED:-false}
+      PFSENSE_NAME: ${PFSENSE_NAME:-pfSense-GW}
+      PFSENSE_URL: ${PFSENSE_URL:-}
+      PFSENSE_API_KEY: ${PFSENSE_API_KEY:-}
+      PFSENSE_USERNAME: ${PFSENSE_USERNAME:-}
+      PFSENSE_PASSWORD: ${PFSENSE_PASSWORD:-}
+      PFSENSE_VERIFY_SSL: ${PFSENSE_VERIFY_SSL:-false}
+      PFSENSE_UNIFI_MODEL: ${PFSENSE_UNIFI_MODEL:-UXGPRO}
+      PFSENSE_WAN_INTERFACE: ${PFSENSE_WAN_INTERFACE:-wan}
+      PFSENSE_WAN2_INTERFACE: ${PFSENSE_WAN2_INTERFACE:-}
+      PFSENSE_BLOCK_ALIAS: ${PFSENSE_BLOCK_ALIAS:-unifi_bridge_blocked}
+
+      # --- TP-Link Omada SDN ---
+      OMADA_ENABLED: ${OMADA_ENABLED:-false}
+      OMADA_NAME: ${OMADA_NAME:-Omada-SDN}
+      OMADA_URL: ${OMADA_URL:-}
+      OMADA_ID: ${OMADA_ID:-}
+      OMADA_SITE_ID: ${OMADA_SITE_ID:-}
+      OMADA_AUTH_MODE: ${OMADA_AUTH_MODE:-openapi}
+      OMADA_CLIENT_ID: ${OMADA_CLIENT_ID:-}
+      OMADA_CLIENT_SECRET: ${OMADA_CLIENT_SECRET:-}
+      OMADA_USERNAME: ${OMADA_USERNAME:-}
+      OMADA_PASSWORD: ${OMADA_PASSWORD:-}
+      OMADA_VERIFY_SSL: ${OMADA_VERIFY_SSL:-false}
+
+      # --- MikroTik RouterOS v7+ ---
+      MIKROTIK_USER: ${MIKROTIK_USER:-pontaro}
+      MIKROTIK_PASS: ${MIKROTIK_PASS:-}
+      MIKROTIK_1_NAME: ${MIKROTIK_1_NAME:-CRS326-24G-2S+RM}
+      MIKROTIK_1_URL: ${MIKROTIK_1_URL:-}
+      MIKROTIK_1_ROLE: ${MIKROTIK_1_ROLE:-switch}
+      MIKROTIK_2_NAME: ${MIKROTIK_2_NAME:-CRS317-1G-16S+RM}
+      MIKROTIK_2_URL: ${MIKROTIK_2_URL:-}
+      MIKROTIK_2_ROLE: ${MIKROTIK_2_ROLE:-switch}
+      MIKROTIK_3_NAME: ${MIKROTIK_3_NAME:-CRS312-4C+8XG-RM}
+      MIKROTIK_3_URL: ${MIKROTIK_3_URL:-}
+      MIKROTIK_3_ROLE: ${MIKROTIK_3_ROLE:-switch}
+      MIKROTIK_4_NAME: ${MIKROTIK_4_NAME:-CRS305-1G-4S+}
+      MIKROTIK_4_URL: ${MIKROTIK_4_URL:-}
+      MIKROTIK_4_ROLE: ${MIKROTIK_4_ROLE:-switch}
+
+      # --- AVM FRITZ!Box TR-064 ---
+      FRITZBOX_USER: ${FRITZBOX_USER:-}
+      FRITZBOX_PASS: ${FRITZBOX_PASS:-}
+      FRITZBOX_1_NAME: ${FRITZBOX_1_NAME:-FRITZ!Box 5690 Pro}
+      FRITZBOX_1_URL: ${FRITZBOX_1_URL:-}
+      FRITZBOX_1_MODEL: ${FRITZBOX_1_MODEL:-5690 Pro}
+      FRITZBOX_1_ROLE: ${FRITZBOX_1_ROLE:-gateway}
+      FRITZBOX_2_NAME: ${FRITZBOX_2_NAME:-FRITZ!Box 6850 5G}
+      FRITZBOX_2_URL: ${FRITZBOX_2_URL:-}
+      FRITZBOX_2_MODEL: ${FRITZBOX_2_MODEL:-6850 5G}
+      FRITZBOX_2_ROLE: ${FRITZBOX_2_ROLE:-gateway}
+      FRITZBOX_3_NAME: ${FRITZBOX_3_NAME:-FRITZ!Box 6850 LTE}
+      FRITZBOX_3_URL: ${FRITZBOX_3_URL:-}
+      FRITZBOX_3_MODEL: ${FRITZBOX_3_MODEL:-6850 LTE}
+      FRITZBOX_3_ROLE: ${FRITZBOX_3_ROLE:-gateway}
+
+    volumes:
+      - pontaro_data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  # Privates Datenbank-Netz: nur Pontaro <-> PostgreSQL (für NPM unsichtbar)
+  pontaro_internal:
+    driver: bridge
+    internal: true
+  # Bestehendes externes Docker-Netzwerk deines Nginx Proxy Managers
+  npm_proxy:
+    external: true
+    name: ${NPM_NETWORK:-npm_default}
+
+volumes:
+  pontaro_pgdata:
+  pontaro_data:

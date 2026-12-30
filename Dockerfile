@@ -21,6 +21,6 @@ EXPOSE 8090
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"
+    CMD python -c "import os,ssl,urllib.request; t=bool(os.getenv('API_TLS_CERTFILE') and os.getenv('API_TLS_KEYFILE')); p=os.getenv('API_PORT','8090'); u=('https' if t else 'http')+'://127.0.0.1:'+p+'/health'; urllib.request.urlopen(u,timeout=3,context=(ssl._create_unverified_context() if t else None))"
 
 ENTRYPOINT ["pontaro"]

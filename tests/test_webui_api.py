@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.35.0 (Build ")
+        assert cl_data["current"]["display"].startswith("1.35.1 (Build ")
 
         fb_prof_resp = await client.get("/api/fritzbox/profiles")
         assert fb_prof_resp.status == 200
@@ -162,5 +162,73 @@ async def test_production_auth_secret_redaction_and_guards(tmp_path: Path) -> No
             headers=auth_hdr,
         )
         assert apply_resp.status == 400
+
+    await daemon.stop()
+
+
+@pytest.mark.asyncio
+async def test_v1351_production_stability_fixes(tmp_path: Path) -> None:
+    """Verify webhook URL redaction/restore, 400 JSON errors on invalid inputs, and daemon cache TTL pruning."""
+    import time
+    from unifi_bridge.config import AlertConfig
+
+    cfg = BridgeConfig(
+        state_file=str(tmp_path / "state.json"),
+        runtime_config_file=str(tmp_path / "config.json"),
+        unifi=UnifiConfig(inform_url="http://10.11.0.251:8080/inform"),
+        alerts=AlertConfig(enabled=True, webhook_url="https://discord.com/api/webhooks/12345/super-secret-token"),
+    )
+    daemon = BridgeDaemon(cfg)
+    app = create_web_app(daemon)
+
+    async with TestClient(TestServer(app)) as client:
+        # 1. alerts.webhook_url is redacted on GET and preserved on PUT
+        get_resp = await client.get("/api/config")
+        assert get_resp.status == 200
+        redacted = await get_resp.json()
+        assert redacted["alerts"]["webhook_url"] == "__REDACTED__"
+
+        put_resp = await client.put("/api/config", json=redacted)
+        assert put_resp.status == 200
+        assert daemon.config.alerts.webhook_url == "https://discord.com/api/webhooks/12345/super-secret-token"
+
+        # 2. Invalid MAC / port_idx / broken JSON return clean 400 JSON instead of 500
+        bad_mac_resp = await client.post("/api/devices/not-a-mac/locate", json={"enabled": True})
+        assert bad_mac_resp.status == 400
+        assert "error" in (await bad_mac_resp.json())
+
+        bad_port_resp = await client.post("/api/devices/aa:bb:cc:dd:ee:01/ports/abc/power-cycle")
+        assert bad_port_resp.status == 400
+        assert "error" in (await bad_port_resp.json())
+
+        bad_json_resp = await client.post(
+            "/api/omada/ports/validate",
+            data="{broken-json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert bad_json_resp.status == 400
+        assert "error" in (await bad_json_resp.json())
+
+        bad_client_resp = await client.post(
+            "/api/clients/invalid-mac/kick",
+            json={"device_mac": "aa:bb:cc:dd:ee:01"},
+        )
+        assert bad_client_resp.status == 400
+
+    # 3. Daemon cache TTL pruning evicts stale entries and keeps fresh ones
+    now = time.monotonic()
+    daemon._client_counters[("aa:bb:cc:dd:ee:01", "11:22:33:44:55:66")] = (now - 7200.0, 100, 200)
+    daemon._client_counters[("aa:bb:cc:dd:ee:01", "11:22:33:44:55:77")] = (now - 10.0, 300, 400)
+    daemon._port_counters[("aa:bb:cc:dd:ee:01", 1)] = (now - 7200.0, 1, 2, 3, 4)
+    daemon._alert_last_sent["sfp_rx_fault:old"] = now - 90000.0
+    daemon._alert_last_sent["sfp_rx_fault:fresh"] = now - 60.0
+
+    pruned = daemon._prune_stale_caches(now)
+    assert pruned == 3
+    assert ("aa:bb:cc:dd:ee:01", "11:22:33:44:55:66") not in daemon._client_counters
+    assert ("aa:bb:cc:dd:ee:01", "11:22:33:44:55:77") in daemon._client_counters
+    assert ("aa:bb:cc:dd:ee:01", 1) not in daemon._port_counters
+    assert "sfp_rx_fault:old" not in daemon._alert_last_sent
+    assert "sfp_rx_fault:fresh" in daemon._alert_last_sent
 
     await daemon.stop()
