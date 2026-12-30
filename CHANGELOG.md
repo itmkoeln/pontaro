@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.35.0 (Build 42) — 2026-12-30 · *Milestone*
+**Eingebettete Komponenten-Assistenten direkt in jedem Hersteller-Tab**
+- Jeder Konfigurations-Tab (**UniFi Controller**, **OPNsense**, **pfSense**, **TP-Link Omada**, **MikroTik RouterOS** und **AVM FRITZ!Box**) besitzt ab sofort seinen eigenen aufklappbaren **Komponenten-Assistenten** mit exakter Schritt-für-Schritt-Anleitung und 1-Klick-CLI-Kopierbefehlen — jederzeit nutzbar, auch beim späteren Nachrüsten einzelner Geräte.
+
 ## 1.34.0 (Build 41) — 2026-12-30 · *Milestone*
 **Interaktiver Guided Setup Assistent (7 Schritte mit Live-Checklisten & Kopierbefehlen)**
 - Neuer 7-Schritte **Guided Setup Assistent** in der WebUI (UniFi Controller, OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, AVM FRITZ!Box, Abschluss & Adoption).

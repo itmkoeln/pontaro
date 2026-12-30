@@ -584,6 +584,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Zeigt exakt, was im jeweiligen Zielsystem eingestellt werden muss (inkl. 1-Klick-Kopierbefehlen für MikroTik RouterOS & pfSense, Live-Verbindungstests pro Schritt und direktem Hot-Reload + Sync).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=35,
+        fix=0,
+        build=42,
+        date="2026-12-30",
+        kind="milestone",
+        title="Eingebettete Komponenten-Assistenten direkt in jedem Hersteller-Tab (UniFi, OPNsense, pfSense, Omada, MikroTik, FRITZ!Box)",
+        changes=(
+            "Jeder einzelne Konfigurations-Tab (UniFi Controller, OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, AVM FRITZ!Box) enthält ab sofort einen eigenen aufklappbaren Komponenten-Assistenten mit Checklisten & 1-Klick-CLI-Kopierbefehlen — jederzeit nutzbar, nicht nur beim First Run.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

@@ -506,6 +506,20 @@
       display: flex; justify-content: space-between; align-items: center;
       margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
     }
+    details.comp-assist {
+      background: #12141a; border: 1px solid var(--border); border-left: 3px solid #006fff;
+      border-radius: var(--radius); padding: 11px 14px; margin-bottom: 14px;
+    }
+    details.comp-assist summary {
+      cursor: pointer; font-weight: 600; font-size: 13px; color: #3898ff;
+      display: flex; align-items: center; justify-content: space-between; list-style: none;
+    }
+    details.comp-assist summary::-webkit-details-marker { display: none; }
+    details.comp-assist .assist-body {
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-soft);
+      font-size: 12.5px; color: #cbd5e1; line-height: 1.55;
+    }
+    details.comp-assist ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
     @media (max-width: 920px) { .wiz-grid { grid-template-columns: 1fr; } }
 
     @media (max-width: 960px) {
@@ -997,6 +1011,17 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
         </div>
       </div>
 
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich im UniFi Controller einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>Inform-URL:</strong> <code>http://&lt;UniFi-IP&gt;:8080/inform</code> (z. B. <code>http://10.11.0.251:8080/inform</code>). TCP Port <strong>8080</strong> muss vom Pontaro-Host erreichbar sein.</li>
+            <li><strong>Management API (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → Control Plane → Integrations</em> einen <strong>API Key</strong> erstellen und unten eintragen.</li>
+            <li><strong>Firmware-Updates:</strong> Den Update-Schalter nur aktivieren, wenn Klicks auf den UniFi „Update“-Button echte Hersteller-Updates anstoßen sollen.</li>
+          </ol>
+        </div>
+      </details>
+
       <div class="card">
         <div class="form-grid">
           <div class="field" style="grid-column: span 2;">
@@ -1099,6 +1124,18 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
 
       <div id="test-result-opnsense"></div>
 
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich in OPNsense einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>API-Key &amp; Secret:</strong> <em>System → Zugriff → Benutzer</em> → Benutzer (z. B. <code>pontaro</code>) bearbeiten → <strong>„+ API-Schlüssel erstellen“</strong>.</li>
+            <li><strong>Dual-WAN Interfaces:</strong> Unter <em>Schnittstellen → Zuweisungen</em> Namen für WAN1 (<code>wan</code>) &amp; optional WAN2 (<code>opt1</code>) prüfen.</li>
+            <li><strong>Block-Alias (optional):</strong> Unter <em>Firewall → Aliase</em> Host-Alias <code>unifi_bridge_blocked</code> + Block-Regel anlegen.</li>
+            <li><strong>Optionale Plugins:</strong> <code>os-lldpd</code> (Topologie) &amp; <code>os-speedtest-community</code> (Speedtest-Graph) unter <em>System → Firmware → Plugins</em>.</li>
+          </ol>
+        </div>
+      </details>
+
       <div class="card">
         <div class="card-header">
           <h3>OPNsense Adapter</h3>
@@ -1147,6 +1184,19 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
       </div>
 
       <div id="test-result-pfsense"></div>
+
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich in pfSense einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>REST API v2 Paket installieren:</strong> <code>pfSense-pkg-RESTAPI</code> (v2) auf pfSense CE/Plus installieren.</li>
+            <li><strong>API Key anlegen:</strong> <em>System → REST API → Keys</em> → neuen <code>X-API-Key</code> generieren.</li>
+            <li><strong>Block-Alias (optional):</strong> <em>Firewall → Aliases</em> → Host-Alias <code>unifi_bridge_blocked</code> + Block-Regel anlegen.</li>
+          </ol>
+          <div class="wiz-code" id="assist-pfs-cli">pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest/download/pfSense-2.7.2-pkg-RESTAPI.pkg</div>
+          <button class="btn btn-sm" style="margin-top:6px;" onclick="copyWizardText('assist-pfs-cli')">Installationsbefehl kopieren</button>
+        </div>
+      </details>
 
       <div class="card">
         <div class="card-header">
@@ -1197,6 +1247,18 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
       </div>
 
       <div id="test-result-omada"></div>
+
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich im TP-Link Omada Controller einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>Kein Reset nötig:</strong> Alle Omada Switches &amp; APs bleiben unverändert im Omada Controller adoptiert.</li>
+            <li><strong>OpenAPI v1 (empfohlen):</strong> Im Omada Controller in die <em>Global View</em> → <em>Settings → Platform Integration → Open API → Add New App</em> (Rolle <strong>Administrator</strong> für PoE-Cycle/Port-Push/Rate-Limits).</li>
+            <li><strong>Zugangsdaten kopieren:</strong> <code>Omadac ID</code>, <code>Client ID</code> &amp; <code>Client Secret</code> hier unten eintragen.</li>
+            <li><strong>Site ID ablesen:</strong> Im Browser in deine Site wechseln → die <code>Site ID</code> steht direkt in der URL hinter <code>/sites/...</code> (oder <code>Default</code> im Web-API-v2-Modus).</li>
+          </ol>
+        </div>
+      </details>
 
       <div class="card">
         <div class="card-header">
@@ -1252,6 +1314,20 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
         </div>
       </div>
 
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich auf jedem MikroTik (RouterOS v7+) einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>Nur RouterOS v7.1+</strong> (keine SwOS-only <code>CSS*</code> Switches).</li>
+            <li>In WinBox / WebFig → <em>New Terminal</em> diese 3 Befehle ausführen (aktiviert Benutzer, HTTPS REST-API &amp; LLDP für die UniFi-Topologie):</li>
+          </ol>
+          <div class="wiz-code" id="assist-mt-cli">/user add name=pontaro group=full password="DEIN_PASSWORT"
+/ip service enable www-ssl
+/ip neighbor discovery-settings set discover-interface-list=all</div>
+          <button class="btn btn-sm" style="margin-top:6px;" onclick="copyWizardText('assist-mt-cli')">RouterOS-Befehle kopieren</button>
+        </div>
+      </details>
+
       <div id="mikrotik-list"></div>
     </section>
 
@@ -1267,6 +1343,17 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
           <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
         </div>
       </div>
+
+      <details class="comp-assist">
+        <summary><span>Komponenten-Assistent: Was muss ich in der AVM FRITZ!Box einstellen?</span><span class="mono">Klicken zum Auf-/Zuklappen ▾</span></summary>
+        <div class="assist-body">
+          <ol>
+            <li><strong>TR-064 aktivieren:</strong> <em>Heimnetz → Netzwerk → Netzwerkeinstellungen</em> → Haken bei <strong>„Zugriff für Anwendungen zulassen“</strong> setzen.</li>
+            <li><strong>Benutzer anlegen:</strong> <em>System → FRITZ!Box-Benutzer</em> → Benutzer (z. B. <code>pontaro</code>) mit Berechtigung <strong>„FRITZ!Box Einstellungen“</strong>.</li>
+            <li><strong>URL &amp; Port:</strong> <code>https://&lt;FRITZ!Box-IP&gt;:49443</code> (TLS) oder <code>http://&lt;IP&gt;:49000</code>. Alle 25 Modelle (Glasfaser, DSL, Kabel, 5G/LTE, Netzwerk) werden automatisch erkannt.</li>
+          </ol>
+        </div>
+      </details>
 
       <div id="fritzbox-list"></div>
     </section>
