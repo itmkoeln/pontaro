@@ -82,6 +82,10 @@ class UnifiConfig(BaseModel):
         default=False,
         description="Opt-in: allow UniFi Controller 'upgrade' button to trigger native vendor firmware updates",
     )
+    align_unifi_firmware_version: bool = Field(
+        default=True,
+        description="Report the UniFi Controller's expected current firmware version per model so devices appear 'Up to Date' (auto-learned from stat/device)",
+    )
     allow_unifi_provisioning: bool = Field(
         default=False,
         description="Safe-Mode (default False): only push UniFi system_cfg port/PoE/VLAN/radio overrides to hardware when explicitly enabled",
@@ -398,6 +402,7 @@ def load_config_from_env() -> BridgeConfig:
             "api_key": os.environ.get("UNIFI_API_KEY") or None,
             "is_unifi_os": os.environ.get("UNIFI_IS_OS", "auto").lower(),
             "allow_unifi_updates": _env_bool("UNIFI_ALLOW_UPDATES", False),
+            "align_unifi_firmware_version": _env_bool("UNIFI_ALIGN_FIRMWARE_VERSION", True),
             "allow_unifi_provisioning": _env_bool("UNIFI_ALLOW_PROVISIONING", False),
             "poll_grace_failures": int(os.environ.get("UNIFI_POLL_GRACE_FAILURES", "2")),
             "staged_rollout": _env_bool("UNIFI_STAGED_ROLLOUT", False),

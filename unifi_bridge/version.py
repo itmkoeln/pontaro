@@ -682,6 +682,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "OpnsenseAdapter meldet Verbindungs- und Auth-Fehler (401/403/Timeout) jetzt klar statt irreführender MAC-Fehlermeldung und nutzt /api/interfaces/overview/export als Fallback für OPNsense 25.x/26.x.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=38,
+        fix=0,
+        build=49,
+        date="2026-12-30",
+        kind="milestone",
+        title="Dynamisches UniFi Firmware-Version-Alignment (Geräte erscheinen als 'Aktuell', automatisches Lernen aus stat/device)",
+        changes=(
+            "Neue Option align_unifi_firmware_version (Standard: true, Env UNIFI_ALIGN_FIRMWARE_VERSION): Meldet dem UniFi Controller automatisch die aktuelle Ziel-Firmware-Version je Modell (z. B. 1.13.8 für UXGPRO), sodass kein falsches 'Update Available'-Badge mehr erscheint.",
+            "Auto-Learn direkt vom UniFi Controller: Liest upgrade_to_firmware aus stat/device (alle 10 Min.) und passt sich automatisch an künftige UniFi-Controller-Updates an; die echte Hersteller-Version (z. B. OPNsense 26.7.11) bleibt in Pontaro & /status sichtbar.",
+            "Sobald ein echtes Hersteller-Update vorliegt (und allow_unifi_updates aktiv ist), wird weiterhin gezielt der UniFi Update-Button aktiviert.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

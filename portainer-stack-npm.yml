@@ -1,5 +1,5 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.37.2 (Build 48) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.38.0 (Build 49) + PostgreSQL 16
 # Optimiert für den Betrieb hinter Nginx Proxy Manager (NPM)
 # ==============================================================================
 # Architektur & Sicherheit:
@@ -101,6 +101,7 @@ services:
       UNIFI_VERIFY_SSL: ${UNIFI_VERIFY_SSL:-false}
       UNIFI_INFORM_INTERVAL: ${UNIFI_INFORM_INTERVAL:-15}
       UNIFI_ALLOW_UPDATES: ${UNIFI_ALLOW_UPDATES:-false}
+      UNIFI_ALIGN_FIRMWARE_VERSION: ${UNIFI_ALIGN_FIRMWARE_VERSION:-true}
       UNIFI_ALLOW_PROVISIONING: ${UNIFI_ALLOW_PROVISIONING:-false}
       UNIFI_POLL_GRACE_FAILURES: ${UNIFI_POLL_GRACE_FAILURES:-2}
       UNIFI_STAGED_ROLLOUT: ${UNIFI_STAGED_ROLLOUT:-false}

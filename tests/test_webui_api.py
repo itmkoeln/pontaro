@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.37.2 (Build ")
+        assert cl_data["current"]["display"].startswith("1.38.0 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -395,5 +395,33 @@ async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path)
     from unifi_bridge.config import OpnsenseConfig
     opn = OpnsenseConfig(url="10.11.0.1", api_key="k", api_secret="s")
     assert opn.url == "https://10.11.0.1"
+
+    # 6. UniFi firmware version alignment (default reference + auto-learned override)
+    from unifi_bridge.protocol.payload import build_inform_payload
+    from unifi_bridge.protocol.state import DeviceAdoptState
+
+    gw_snap = DeviceSnapshot(
+        vendor="opnsense",
+        device_id="opn:1",
+        mac="00:0c:29:5b:49:06",
+        name="OPNsense-GW",
+        ip="10.11.0.1",
+        role=DeviceRole.GATEWAY,
+        unifi_model="UXGPRO",
+        firmware_version="26.7.11",
+    )
+    st = DeviceAdoptState(mac=gw_snap.mac, adopted=True)
+    p_aligned = build_inform_payload(gw_snap, st, "http://10.11.0.251:8080/inform", align_unifi_firmware_version=True)
+    assert p_aligned["version"] == "1.13.8"
+    p_learned = build_inform_payload(
+        gw_snap,
+        st,
+        "http://10.11.0.251:8080/inform",
+        align_unifi_firmware_version=True,
+        learned_model_versions={"UXGPRO": "4.0.20"},
+    )
+    assert p_learned["version"] == "4.0.20"
+    p_raw = build_inform_payload(gw_snap, st, "http://10.11.0.251:8080/inform", align_unifi_firmware_version=False)
+    assert p_raw["version"] == "26.7.11"
 
     await daemon.stop()

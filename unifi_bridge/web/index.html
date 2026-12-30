@@ -1078,6 +1078,10 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
             <label for="unifi-allow-updates">UniFi „Update“-Button für echte Hersteller-Updates (FRITZ!Box / OPNsense / Omada / MikroTik) freigeben</label>
           </div>
           <div class="field field-check">
+            <input id="unifi-align-fw" type="checkbox" checked />
+            <label for="unifi-align-fw">UniFi-Firmware-Version automatisch angleichen (Geräte erscheinen als „Aktuell“ statt „Update Available“, lernt Zielversion live vom Controller)</label>
+          </div>
+          <div class="field field-check">
             <input id="unifi-allow-provisioning" type="checkbox" />
             <label for="unifi-allow-provisioning">UniFi system_cfg Auto-Provisioning freigeben (aus = Safe-Mode / Read-Only-Schutz)</label>
           </div>
@@ -2412,6 +2416,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       document.getElementById("unifi-compress").checked = !!u.compress;
       document.getElementById("unifi-verify-ssl").checked = !!u.verify_ssl;
       document.getElementById("unifi-allow-updates").checked = !!u.allow_unifi_updates;
+      document.getElementById("unifi-align-fw").checked = u.align_unifi_firmware_version !== false;
       document.getElementById("unifi-allow-provisioning").checked = !!u.allow_unifi_provisioning;
       document.getElementById("unifi-staged-rollout").checked = !!u.staged_rollout;
       document.getElementById("unifi-grace-failures").value = u.poll_grace_failures ?? 2;
@@ -2808,6 +2813,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
           compress: document.getElementById("unifi-compress").checked,
           verify_ssl: document.getElementById("unifi-verify-ssl").checked,
           allow_unifi_updates: document.getElementById("unifi-allow-updates").checked,
+          align_unifi_firmware_version: document.getElementById("unifi-align-fw").checked,
           allow_unifi_provisioning: document.getElementById("unifi-allow-provisioning").checked,
           staged_rollout: document.getElementById("unifi-staged-rollout").checked,
           poll_grace_failures: Number(document.getElementById("unifi-grace-failures").value || 2),

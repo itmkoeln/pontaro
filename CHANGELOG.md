@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.38.0 (Build 49) — 2026-12-30 · *Milestone*
+**Dynamisches UniFi Firmware-Version-Alignment („Aktuell“ im UniFi Controller)**
+- **Kein falsches „Update Available“-Badge mehr:** `align_unifi_firmware_version=true` (Standard, Env `UNIFI_ALIGN_FIRMWARE_VERSION`) meldet dem UniFi Controller automatisch die passende aktuelle UniFi-Zielversion je Modell (z. B. `1.13.8` für `UXGPRO`, `7.0.50` für Switches, `6.6.77` für U6-APs).
+- **Live Auto-Learn aus dem UniFi Controller (`stat/device`):** Liest `upgrade_to_firmware` automatisch alle 10 Minuten direkt vom Controller — passt sich damit selbstständig an zukünftige UniFi-Controller-Updates an.
+- **Echte Hersteller-Version bleibt erhalten:** In der Pontaro WebUI, `/status` und `/metrics` bleibt weiterhin die echte Version (z. B. OPNsense `26.7.11`) sichtbar; bei einem echten Hersteller-Update (`allow_unifi_updates=true`) wird der UniFi-Update-Button weiterhin gezielt aktiviert.
+
 ## 1.37.2 (Build 48) — 2026-12-30 · *Fix*
 **Auto-HTTPS URL-Normalisierung & OPNsense 26.x Live-Kompatibilität**
 - **Auto-`https://` für alle Geräte-URLs:** Wird in der WebUI oder Config nur eine IP wie `10.11.0.1` ohne Schema eingetragen, ergänzt Pontaro automatisch `https://`.

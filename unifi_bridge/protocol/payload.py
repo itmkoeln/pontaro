@@ -8,6 +8,41 @@ from typing import Any
 from unifi_bridge.adapters.base import DeviceRole, DeviceSnapshot
 from unifi_bridge.protocol.state import DeviceAdoptState
 
+# Current UniFi Controller target firmware versions per emulated model so bridged
+# devices report as "Up to Date" (overridden live whenever stat/device reports
+# `upgrade_to_firmware` from the actual UniFi Controller).
+UNIFI_MODEL_TARGET_VERSIONS: dict[str, str] = {
+    "UXGPRO": "1.13.8",
+    "UGW3": "4.4.57",
+    "UGW4": "4.4.57",
+    "US8P60": "7.0.50",
+    "US8P150": "7.0.50",
+    "US16P150": "7.0.50",
+    "US24P250": "7.0.50",
+    "US48P500": "7.0.50",
+    "USL8LP": "7.0.50",
+    "USL16LP": "7.0.50",
+    "USL24P": "7.0.50",
+    "USL48P": "7.0.50",
+    "US6XG150": "7.0.50",
+    "USAGGPRO": "7.0.50",
+    "USL8A": "7.0.50",
+    "USW-Pro-24-PoE": "7.0.50",
+    "USW-Pro-48-PoE": "7.0.50",
+    "USW-Aggregation": "7.0.50",
+    "USW-Pro-Aggregation": "7.0.50",
+    "U6-Lite": "6.6.77",
+    "U6-LR": "6.6.77",
+    "U6-Pro": "6.6.77",
+    "U6-Mesh": "6.6.77",
+    "U6-IW": "6.6.77",
+    "U6-Enterprise": "6.6.77",
+    "U7-Pro": "7.0.66",
+    "U7-Pro-Max": "7.0.66",
+    "U7-Pro-Wall": "7.0.66",
+    "U7-Pro-XG": "7.0.66",
+}
+
 
 def build_inform_payload(
     snapshot: DeviceSnapshot,
@@ -15,6 +50,8 @@ def build_inform_payload(
     inform_url: str,
     *,
     allow_unifi_updates: bool = False,
+    align_unifi_firmware_version: bool = False,
+    learned_model_versions: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Build a UniFi Controller compatible Inform JSON payload."""
     now = int(time.time())
@@ -22,6 +59,13 @@ def build_inform_payload(
 
     upd = snapshot.update_status
     reported_version = snapshot.firmware_version
+    if align_unifi_firmware_version:
+        learned = (learned_model_versions or {}).get(snapshot.unifi_model)
+        ref = UNIFI_MODEL_TARGET_VERSIONS.get(snapshot.unifi_model)
+        if learned:
+            reported_version = learned
+        elif ref:
+            reported_version = ref
     device_state = 2 if state.adopted else 0
     if upd is not None:
         if upd.upgrading:

@@ -53,6 +53,7 @@ class UnifiInformClient:
         self._config = config
         self._state = state_store
         self._owns_client = http_client is None
+        self.learned_model_versions: dict[str, str] = {}
         self._http = http_client or httpx.AsyncClient(
             verify=config.verify_ssl,
             timeout=httpx.Timeout(config.request_timeout_seconds),
@@ -75,6 +76,8 @@ class UnifiInformClient:
             state,
             target_url,
             allow_unifi_updates=self._config.allow_unifi_updates,
+            align_unifi_firmware_version=self._config.align_unifi_firmware_version,
+            learned_model_versions=self.learned_model_versions,
         )
 
         packet_bytes = encode_packet(
@@ -104,7 +107,14 @@ class UnifiInformClient:
             state.adopted = False
             state.cfgversion = "?"
             self._state.save()
-            retry_payload = build_inform_payload(snapshot, state, target_url)
+            retry_payload = build_inform_payload(
+                snapshot,
+                state,
+                target_url,
+                allow_unifi_updates=self._config.allow_unifi_updates,
+                align_unifi_firmware_version=self._config.align_unifi_firmware_version,
+                learned_model_versions=self.learned_model_versions,
+            )
             retry_bytes = encode_packet(
                 mac=snapshot.mac,
                 payload=retry_payload,

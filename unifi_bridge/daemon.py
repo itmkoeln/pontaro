@@ -57,6 +57,7 @@ class BridgeDaemon:
         self._adapter_failures: dict[str, int] = {}
         self._known_macs: set[str] = set(self.state_store.all_states().keys())
         self._last_auto_backup_ts: float = 0.0
+        self._last_fw_learn_ts: float = 0.0
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -313,10 +314,37 @@ class BridgeDaemon:
                 continue
         return items
 
+    async def refresh_unifi_target_versions(self) -> dict[str, str]:
+        """Auto-learn expected firmware versions per model directly from UniFi Controller stat/device."""
+        u = self.config.unifi
+        if not u.align_unifi_firmware_version or not (u.api_key or (u.username and u.password)):
+            return self.inform_client.learned_model_versions
+        api = UnifiControllerApiClient(u)
+        try:
+            devices = await api.list_devices()
+            for dev in devices:
+                if not isinstance(dev, dict):
+                    continue
+                model = str(dev.get("model") or "").strip()
+                target_fw = str(dev.get("upgrade_to_firmware") or "").strip()
+                if not target_fw and not dev.get("upgradable"):
+                    target_fw = str(dev.get("version") or "").strip()
+                if model and target_fw:
+                    self.inform_client.learned_model_versions[model] = target_fw
+            self._last_fw_learn_ts = time.time()
+        except Exception as exc:
+            logger.debug("Could not auto-learn UniFi target firmware versions: %s", exc)
+        finally:
+            await api.close()
+        return self.inform_client.learned_model_versions
+
     async def _sync_adapter_once(self, managed: ManagedAdapter) -> int:
         # Daily automatic backup check
         if self.config.unifi.auto_backup_keep > 0 and (time.time() - self._last_auto_backup_ts) >= 86400.0:
             self.create_auto_backup(reason="daily")
+        # Periodically auto-learn latest UniFi firmware target versions from stat/device (every 10 min)
+        if self.config.unifi.align_unifi_firmware_version and (time.time() - self._last_fw_learn_ts) >= 600.0:
+            await self.refresh_unifi_target_versions()
 
         try:
             snapshots = await managed.adapter.poll_all()
