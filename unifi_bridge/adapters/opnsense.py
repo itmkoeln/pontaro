@@ -155,28 +155,39 @@ class OpnsenseAdapter(VendorAdapter):
         fw_info = await self._try_get_json("/api/core/firmware/info", "/api/core/firmware/status") or {}
         if_stats_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceStatistics") or {}
         if_cfg_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceConfig") or {}
-        if not if_cfg_raw:
-            overview_raw = await self._try_get_json("/api/interfaces/overview/export")
-            if isinstance(overview_raw, list):
-                converted: dict[str, Any] = {}
-                for row in overview_raw:
-                    if not isinstance(row, dict):
-                        continue
-                    key = str(row.get("identifier") or row.get("device") or "").strip()
-                    if not key:
-                        continue
-                    addr4 = str(row.get("addr4") or "").strip()
-                    ip4, bits4 = (addr4.split("/", 1) + ["24"])[:2] if addr4 else ("", "24")
-                    converted[key] = {
-                        "macaddr": row.get("macaddr") or row.get("macaddr_hw") or row.get("mac"),
-                        "device": row.get("device") or key,
-                        "description": row.get("description") or key,
-                        "status": row.get("status") or "up",
-                        "media": row.get("media") or "",
-                        "ipv4": [{"ipaddr": ip4, "subnetbits": bits4}] if ip4 else [],
-                        "ipv6": [row["addr6"]] if row.get("addr6") else [],
-                    }
-                if_cfg_raw = converted
+        overview_raw = await self._try_get_json("/api/interfaces/overview/export")
+        dev_to_meta: dict[str, tuple[str, str]] = {}
+        if isinstance(overview_raw, list):
+            for row in overview_raw:
+                if not isinstance(row, dict):
+                    continue
+                dev_name = str(row.get("device") or "").strip()
+                ident = str(row.get("identifier") or "").strip()
+                descr = str(row.get("description") or ident or dev_name).strip()
+                if dev_name and (ident or descr):
+                    dev_to_meta[dev_name.lower()] = (ident.lower(), descr)
+                if ident and descr:
+                    dev_to_meta[ident.lower()] = (ident.lower(), descr)
+        if not if_cfg_raw and isinstance(overview_raw, list):
+            converted: dict[str, Any] = {}
+            for row in overview_raw:
+                if not isinstance(row, dict):
+                    continue
+                key = str(row.get("identifier") or row.get("device") or "").strip()
+                if not key:
+                    continue
+                addr4 = str(row.get("addr4") or "").strip()
+                ip4, bits4 = (addr4.split("/", 1) + ["24"])[:2] if addr4 else ("", "24")
+                converted[key] = {
+                    "macaddr": row.get("macaddr") or row.get("macaddr_hw") or row.get("mac"),
+                    "device": row.get("device") or key,
+                    "description": row.get("description") or key,
+                    "status": row.get("status") or "up",
+                    "media": row.get("media") or "",
+                    "ipv4": [{"ipaddr": ip4, "subnetbits": bits4}] if ip4 else [],
+                    "ipv6": [row["addr6"]] if row.get("addr6") else [],
+                }
+            if_cfg_raw = converted
         if not self._any_http_ok:
             raise RuntimeError(
                 f"OPNsense unter {self._base_url} nicht erreichbar oder Authentifizierung fehlgeschlagen ({self._last_http_error or 'keine Antwort'})"
@@ -277,20 +288,29 @@ class OpnsenseAdapter(VendorAdapter):
                 status_str = str(cfg.get("status") or "up").lower()
                 is_up = status_str not in ("down", "no carrier", "inactive")
 
-                desc = str(cfg.get("description") or if_name).lower()
+                dev_key = str(cfg.get("device") or if_name).lower()
+                mapped_ident, mapped_descr = dev_to_meta.get(dev_key) or dev_to_meta.get(if_name.lower()) or ("", "")
+                effective_descr = str(cfg.get("description") or mapped_descr or if_name)
+                desc = effective_descr.lower()
                 # Skip unassigned interfaces (e.g. unused vmx3..vmx7 with no IP and no description)
-                if not ip_addr and not cfg.get("description") and not is_up:
+                if not ip_addr and not cfg.get("description") and not mapped_ident and not is_up:
                     continue
 
+                want_wan = self._config.wan_interface.lower()
                 is_wan = (
-                    if_name.lower() == self._config.wan_interface.lower()
-                    or desc == self._config.wan_interface.lower()
+                    if_name.lower() == want_wan
+                    or dev_key == want_wan
+                    or mapped_ident == want_wan
+                    or desc == want_wan
                 )
+                want_wan2 = self._config.wan2_interface.lower() if self._config.wan2_interface else ""
                 is_wan2 = bool(
-                    self._config.wan2_interface
+                    want_wan2
                     and (
-                        if_name.lower() == self._config.wan2_interface.lower()
-                        or desc == self._config.wan2_interface.lower()
+                        if_name.lower() == want_wan2
+                        or dev_key == want_wan2
+                        or mapped_ident == want_wan2
+                        or desc == want_wan2
                     )
                 )
 
@@ -316,7 +336,7 @@ class OpnsenseAdapter(VendorAdapter):
 
                 interfaces.append(
                     InterfaceInfo(
-                        name=str(cfg.get("description") or if_name),
+                        name=effective_descr,
                         mac=iface_mac,
                         ip=ip_addr,
                         netmask=netmask,

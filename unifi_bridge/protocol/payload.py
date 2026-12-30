@@ -205,13 +205,17 @@ def _build_wan_block(
     health: Any,
     uptime_seconds: int,
     fallback_gw_ip: str = "",
+    *,
+    ifname_override: str | None = None,
+    port_idx: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     latency_ms = int(round(health.latency_ms)) if health else 0
     availability = max(0.0, 100.0 - health.loss_pct) if health else (100.0 if iface.up else 0.0)
     gw_ip = (health.gateway_ip if health and health.gateway_ip else fallback_gw_ip) or ""
+    ifname = ifname_override or iface.name
     wan_block: dict[str, Any] = {
         "name": iface.name,
-        "ifname": iface.name,
+        "ifname": ifname,
         "mac": iface.mac,
         "ip": iface.ip,
         "netmask": iface.netmask or "255.255.255.0",
@@ -236,6 +240,7 @@ def _build_wan_block(
         "latency": latency_ms,
         "uptime": max(1, int(uptime_seconds)),
         "type": "wire",
+        **({"port_idx": port_idx} if port_idx is not None else {}),
         **({"ipv6": iface.ipv6_addresses} if iface.ipv6_addresses else {}),
     }
     uptime_stat = {
@@ -256,31 +261,76 @@ def _build_wan_block(
 def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None:
     payload["type"] = "ugw"
     payload["has_eth1"] = len(snapshot.interfaces) > 1
+    is_uxg = snapshot.unifi_model.upper() == "UXGPRO"
 
     wan_iface = next((i for i in snapshot.interfaces if i.is_wan), None)
     if wan_iface is None and snapshot.interfaces:
         wan_iface = snapshot.interfaces[0]
     wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
 
+    # UXG Pro expects eth2 (Port 3) for WAN1 and eth3 (Port 4) for WAN2 in if_table/port_table
+    wan1_ifname = "eth2" if is_uxg else (wan_iface.name if wan_iface else "eth0")
+    wan2_ifname = "eth3" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
+
     uptime_stats: dict[str, Any] = {}
     if wan_iface is not None:
         wan_block, wan_stat = _build_wan_block(
-            wan_iface, snapshot.gateway_health, snapshot.uptime_seconds, snapshot.gateway_ip
+            wan_iface,
+            snapshot.gateway_health,
+            snapshot.uptime_seconds,
+            snapshot.gateway_ip,
+            ifname_override=wan1_ifname,
+            port_idx=3 if is_uxg else 1,
         )
         payload["wan1"] = wan_block
-        # UniFi v7/v8/v9 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
+        # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
         payload["uplink"] = dict(wan_block)
         uptime_stats["WAN"] = wan_stat
 
     if wan2_iface is not None:
         wan2_block, wan2_stat = _build_wan_block(
-            wan2_iface, snapshot.gateway_health_wan2, snapshot.uptime_seconds
+            wan2_iface,
+            snapshot.gateway_health_wan2,
+            snapshot.uptime_seconds,
+            ifname_override=wan2_ifname,
+            port_idx=4 if is_uxg else 2,
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
 
     if uptime_stats:
         payload["uptime_stats"] = uptime_stats
+
+    if is_uxg:
+        # Expose UXG Pro's 4 physical ports (LAN1 eth0, LAN2 SFP+ eth1, WAN1 eth2, WAN2 SFP+ eth3)
+        lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
+        gw_ports: list[dict[str, Any]] = []
+        port_defs = [
+            (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
+            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
+            (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
+        ]
+        for pidx, pname, ifn, media, is_up_port, iface in port_defs:
+            gw_ports.append(
+                {
+                    "port_idx": pidx,
+                    "name": pname,
+                    "ifname": ifn,
+                    "media": media,
+                    "up": bool(iface and iface.up),
+                    "enable": bool(iface is not None),
+                    "is_uplink": is_up_port and bool(iface and iface.up),
+                    "speed": iface.speed_mbps if iface else 0,
+                    "max_speed": 10000 if "SFP+" in media else 1000,
+                    "full_duplex": iface.full_duplex if iface else True,
+                    "rx_bytes": iface.rx_bytes if iface else 0,
+                    "tx_bytes": iface.tx_bytes if iface else 0,
+                    "rx_bytes-r": int(round(iface.rx_bytes_r)) if iface else 0,
+                    "tx_bytes-r": int(round(iface.tx_bytes_r)) if iface else 0,
+                }
+            )
+        payload["port_table"] = gw_ports
 
     # Build network_table from non-WAN interfaces
     networks: list[dict[str, Any]] = []

@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.38.1 (Build 50) — 2026-12-30 · *Fix*
+**OPNsense Dual-WAN Matching (`vmx0`/`vmx1` → `wan`/`opt1`), `UXGPRO` Port-Table & WAN-Import nach UniFi `Settings → Internet`**
+- **OPNsense Interface-Auflösung:** Kombiniert `getInterfaceConfig` mit `/api/interfaces/overview/export`, damit FreeBSD-Interfaces (`vmx0`/`vmx1`) zuverlässig `wan` (WAN1) und `opt1` (WAN2) zugeordnet werden.
+- **`UXGPRO` WAN-Port-Mapping:** Sendet `wan1.ifname=eth2` (Port 3) und `wan2.ifname=eth3` (Port 4) inkl. 4-Port `port_table` für Live-Downstream/Upstream-Aktivität in UniFi Network 11.2.
+- **WAN1/WAN2-Import in UniFi:** Der Config-Importer (*Gerät → UniFi*) extrahiert OPNsense WAN1 & WAN2 und legt sie direkt unter **Settings → Internet** (`rest/networkconf`, `purpose=wan`) im UniFi Controller an.
+
 ## 1.38.0 (Build 49) — 2026-12-30 · *Milestone*
 **Dynamisches UniFi Firmware-Version-Alignment („Aktuell“ im UniFi Controller)**
 - **Kein falsches „Update Available“-Badge mehr:** `align_unifi_firmware_version=true` (Standard, Env `UNIFI_ALIGN_FIRMWARE_VERSION`) meldet dem UniFi Controller automatisch die passende aktuelle UniFi-Zielversion je Modell (z. B. `1.13.8` für `UXGPRO`, `7.0.50` für Switches, `6.6.77` für U6-APs).

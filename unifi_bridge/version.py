@@ -696,6 +696,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Sobald ein echtes Hersteller-Update vorliegt (und allow_unifi_updates aktiv ist), wird weiterhin gezielt der UniFi Update-Button aktiviert.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=38,
+        fix=1,
+        build=50,
+        date="2026-12-30",
+        kind="fix",
+        title="OPNsense Dual-WAN Device-Mapping (vmx0/vmx1 -> wan/opt1), UXGPRO Port-Table (eth2/eth3) & WAN1/WAN2 UniFi-Import",
+        changes=(
+            "OpnsenseAdapter kombiniert getInterfaceConfig + /api/interfaces/overview/export, damit FreeBSD-Gerätenamen wie vmx0/vmx1 zuverlässig als wan (WAN1) und opt1 (WAN2) erkannt werden.",
+            "UXGPRO Inform-Payload mappt WAN1 -> eth2 (Port 3) und WAN2 -> eth3 (Port 4) inkl. vollständiger 4-Port port_table für UniFi Network 11.2 Downstream/Upstream-Aktivität.",
+            "Config-Importer (Gerät -> UniFi) extrahiert ab sofort auch OPNsense WAN1 & WAN2 und legt sie per 1-Klick direkt unter UniFi Settings -> Internet (rest/networkconf purpose=wan) an.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

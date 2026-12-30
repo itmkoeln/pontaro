@@ -23,10 +23,15 @@ class ImportedNetwork(BaseModel):
     name: str
     vlan_id: int | None = None
     ip_subnet: str = ""
-    purpose: str = "vlan-only"  # "vlan-only" (Third-Party Gateway / OPNsense) or "corporate"
+    purpose: str = "vlan-only"  # "vlan-only" | "corporate" | "wan" | "wan2"
     dhcp_enabled: bool = False
     dhcp_start: str = ""
     dhcp_stop: str = ""
+    wan_networkgroup: str = ""  # "WAN" | "WAN2"
+    wan_type: str = "dhcp"  # "dhcp" | "static"
+    wan_ip: str = ""
+    wan_netmask: str = ""
+    wan_gateway: str = ""
     unifi_status: str = "create"  # "create" | "exists" | "unknown"
     existing_unifi_id: str | None = None
 
@@ -90,6 +95,44 @@ async def extract_opnsense_config(
 
         networks: list[ImportedNetwork] = []
         seen_names: set[str] = set()
+
+        # 0. WAN1 & WAN2 from live OPNsense snapshot -> UniFi Settings -> Internet
+        if snaps:
+            gw_snap = snaps[0]
+            for iface in gw_snap.interfaces:
+                if not (iface.is_wan or iface.is_wan2):
+                    continue
+                is_w2 = iface.is_wan2 and not iface.is_wan
+                w_name = "WAN2" if is_w2 else "WAN"
+                w_purpose = "wan2" if is_w2 else "wan"
+                w_gw = (
+                    (gw_snap.gateway_health_wan2.gateway_ip if gw_snap.gateway_health_wan2 else "")
+                    if is_w2
+                    else (gw_snap.gateway_health.gateway_ip if gw_snap.gateway_health else gw_snap.gateway_ip)
+                )
+                w_ip = iface.ip or ""
+                w_mask = iface.netmask or "255.255.255.0"
+                subnet_str = ""
+                if w_ip:
+                    try:
+                        prefix = ipaddress.IPv4Network(f"0.0.0.0/{w_mask}").prefixlen
+                        subnet_str = f"{w_ip}/{prefix}"
+                    except ValueError:
+                        subnet_str = w_ip
+                if w_name.lower() not in seen_names:
+                    seen_names.add(w_name.lower())
+                    networks.append(
+                        ImportedNetwork(
+                            name=w_name,
+                            ip_subnet=subnet_str,
+                            purpose=w_purpose,
+                            wan_networkgroup="WAN2" if is_w2 else "WAN",
+                            wan_type="static" if (w_ip and w_gw) else "dhcp",
+                            wan_ip=w_ip,
+                            wan_netmask=w_mask,
+                            wan_gateway=w_gw,
+                        )
+                    )
 
         # 1. Explicit VLANs from OPNsense VLAN settings
         for row in (vlan_raw.get("rows", []) if isinstance(vlan_raw, dict) else []):
@@ -582,7 +625,25 @@ async def apply_import(
 
         for net in bundle.networks:
             try:
-                payload: dict[str, Any] = {
+                if net.purpose in ("wan", "wan2"):
+                    payload = {
+                        "name": net.name,
+                        "purpose": "wan",
+                        "wan_networkgroup": net.wan_networkgroup or ("WAN2" if net.purpose == "wan2" else "WAN"),
+                        "wan_type": net.wan_type or "dhcp",
+                        "enabled": True,
+                    }
+                    if net.wan_type == "static" and net.wan_ip:
+                        payload["wan_ip"] = net.wan_ip
+                        payload["wan_netmask"] = net.wan_netmask or "255.255.255.0"
+                        if net.wan_gateway:
+                            payload["wan_gateway"] = net.wan_gateway
+                    await api.create_network(payload)
+                    created_count += 1
+                    results["networks"].append({"name": net.name, "status": "imported"})
+                    continue
+
+                payload = {
                     "name": net.name,
                     "purpose": net.purpose,
                     "enabled": True,
