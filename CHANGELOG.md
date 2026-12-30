@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.6 (Build 58) — 2026-12-30 · *Fix*
+**Behebt `UXGPRO` `GbE` / `10 GbE` Speed-Mismatch (`Port 1 & 3 = 1 GbE`, `Port 2 & 4 = 10 GbE SFP+`)**
+- Begrenzt die RJ45-Ports (`Port 1` & `Port 3`) auf max. `1000 Mbps` (`GbE`) und legt `WAN1` (`eth1`) sowie `WAN2` (`eth3`) sauber auf die beiden `10 GbE`-SFP+-Ports (`Port 2` & `Port 4`).
+
 ## 1.39.5 (Build 57) — 2026-12-30 · *Fix*
 **`UXGPRO` Port-Layout (`1..4 = eth0..eth3`) & `WAN`/`WAN2` in `network_table`**
 - Behebt den doppelten `2 SFP`-Port im UniFi-11.2-Diagramm (`eth0=1, eth1=2 SFP+, eth2=3 WAN1, eth3=4 WAN2 SFP+`).

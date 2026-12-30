@@ -268,8 +268,9 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         wan_iface = snapshot.interfaces[0]
     wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
 
-    # Verified UXG Pro Inform port order (eth0=Port 1, eth1=Port 2 SFP+, eth2=Port 3 WAN1, eth3=Port 4 WAN2 SFP+)
-    wan1_ifname = "eth2" if is_uxg else (wan_iface.name if wan_iface else "eth0")
+    # UXG Pro 10G-clean layout: Port 1=eth0 (GbE LAN1), Port 2=eth1 (SFP+ 10GbE WAN1),
+    # Port 3=eth2 (GbE LAN2), Port 4=eth3 (SFP+ 10GbE WAN2) — zero GbE/10GbE mismatch!
+    wan1_ifname = "eth1" if is_uxg else (wan_iface.name if wan_iface else "eth0")
     wan2_ifname = "eth3" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
 
     uptime_stats: dict[str, Any] = {}
@@ -280,7 +281,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.uptime_seconds,
             snapshot.gateway_ip,
             ifname_override=wan1_ifname,
-            port_idx=3 if is_uxg else 1,
+            port_idx=2 if is_uxg else 1,
         )
         payload["wan1"] = wan_block
         # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
@@ -308,17 +309,18 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["uptime_stats"] = uptime_stats
 
     if is_uxg:
-        # Verified UXG Pro 4-port order: Port 1 eth0 (LAN1), Port 2 eth1 (LAN2 SFP+),
-        # Port 3 eth2 (WAN1), Port 4 eth3 (WAN2 SFP+)
+        # UXG Pro 4-port hardware spec: Port 1 & 3 are 1GbE RJ45 (max 1000), Port 2 & 4 are 10GbE SFP+ (max 10000)
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
         port_defs = [
             (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
-            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
-            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
+            (2, "Port 2 (WAN1 SFP+)", "eth1", "SFP+", True, wan_iface),
+            (3, "Port 3 (LAN2)", "eth2", "GE", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
             (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
         ]
         for pidx, pname, ifn, media, is_up_port, iface in port_defs:
+            max_spd = 10000 if "SFP+" in media else 1000
+            eff_spd = min(iface.speed_mbps, max_spd) if iface else 0
             gw_ports.append(
                 {
                     "port_idx": pidx,
@@ -328,8 +330,8 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                     "up": bool(iface and iface.up),
                     "enable": bool(iface is not None),
                     "is_uplink": is_up_port and bool(iface and iface.up),
-                    "speed": iface.speed_mbps if iface else 0,
-                    "max_speed": 10000 if "SFP+" in media else 1000,
+                    "speed": eff_spd,
+                    "max_speed": max_spd,
                     "full_duplex": iface.full_duplex if iface else True,
                     "rx_bytes": iface.rx_bytes if iface else 0,
                     "tx_bytes": iface.tx_bytes if iface else 0,

@@ -803,6 +803,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Nimmt WAN und WAN2 (purpose=wan, networkgroup=WAN/WAN2) mit Live-Durchsatz und Status in payload.network_table auf.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=6,
+        build=58,
+        date="2026-12-30",
+        kind="fix",
+        title="Behebt UXGPRO GbE/10GbE Speed-Mismatch (Port 1 & 3 = 1GbE RJ45, Port 2 & 4 = 10GbE SFP+ für WAN1 & WAN2)",
+        changes=(
+            "Begrenzt die gemeldete Geschwindigkeit der 1GbE-RJ45-Ports (Port 1 & 3) sauber auf max. 1000 Mbps und legt WAN1 (eth1) + WAN2 (eth3) auf die beiden echten 10GbE-SFP+-Ports (Port 2 & Port 4).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
