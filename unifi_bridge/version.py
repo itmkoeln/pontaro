@@ -888,6 +888,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Verhindert, dass Browser-Autofill oder leere Passwortfelder beim Speichern bestehende UniFi API-Keys oder Hersteller-Secrets überschreiben (preserve_on_empty in _restore_redacted_secrets + autocomplete='new-password').",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=13,
+        build=65,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO Inform-WAN-Verknüpfung (if_table eth0..eth3 im Inform-Modus + Schutz gegen 6.x RabbitMQ-Umschaltung)",
+        changes=(
+            "Sendet if_table mit eth0..eth3 passend zu ethernet_overrides (eth2=WAN, eth3=WAN2), damit UniFi 11.2 wan1/wan2, Port-Zuordnung, Uptime, Latenz & Downstream/Upstream-Aktivität direkt aus dem Inform ableitet.",
+            "Verhindert das Auto-Learn von UniFi-OS-4.x/6.x-Versionen für UXGPRO (hält UXGPRO im Inform-Modus mit aktivem Port Manager & port_table).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

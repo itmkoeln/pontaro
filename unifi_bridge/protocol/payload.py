@@ -12,7 +12,7 @@ from unifi_bridge.protocol.state import DeviceAdoptState
 # devices report as "Up to Date" (overridden live whenever stat/device reports
 # `upgrade_to_firmware` from the actual UniFi Controller).
 UNIFI_MODEL_TARGET_VERSIONS: dict[str, str] = {
-    "UXGPRO": "6.1.13.37539",
+    "UXGPRO": "1.13.8",
     "UGW3": "4.4.57",
     "UGW4": "4.4.57",
     "US8P60": "7.0.50",
@@ -383,6 +383,9 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                 }
             )
         payload["port_table"] = gw_ports
+        # UniFi Network 11.2 derives stat/device.wan1, wan2, and WAN Downstream/Upstream Activity
+        # by joining ethernet_overrides (eth2=WAN, eth3=WAN2) against if_table[].name!
+        payload["if_table"] = uxg_if_table
 
     # Build network_table: LAN interfaces first, followed by WAN1/WAN2 (for UniFi 11.2 Internet Activity)
     def _cidr_addr(ip_str: str, mask_str: str) -> str:

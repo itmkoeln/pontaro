@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.39.12 (Build ")
+        assert cl_data["current"]["display"].startswith("1.39.13 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -412,7 +412,7 @@ async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path)
     )
     st = DeviceAdoptState(mac=gw_snap.mac, adopted=True)
     p_aligned = build_inform_payload(gw_snap, st, "http://10.11.0.251:8080/inform", align_unifi_firmware_version=True)
-    assert p_aligned["version"] == "6.1.13.37539"
+    assert p_aligned["version"] == "1.13.8"
     p_learned = build_inform_payload(
         gw_snap,
         st,

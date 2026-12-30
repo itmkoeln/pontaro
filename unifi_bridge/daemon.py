@@ -666,6 +666,14 @@ class BridgeDaemon:
                         if m_ver:
                             target_ver = m_ver.group(1)
                     if target_ver:
+                        # Never align UXGPRO to UniFi OS 4.x/6.x firmware — those switch UniFi 11.2 to RabbitMQ/UDAPI
+                        # mode and hide Inform port_table & Port Manager!
+                        if snapshot.unifi_model.upper() == "UXGPRO" and int(target_ver.split(".")[0]) >= 4:
+                            logger.info(
+                                "Ignoring UniFi OS %s upgrade target for UXGPRO to keep Inform port_table active",
+                                target_ver,
+                            )
+                            return
                         self.inform_client.learned_model_versions[snapshot.unifi_model] = target_ver
                         logger.info(
                             "Learned UniFi target firmware '%s' for %s directly from upgrade command; sending aligned inform",
