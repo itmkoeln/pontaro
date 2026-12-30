@@ -447,6 +447,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "OmadaAdapter um natives check_update() und set_port_poe() ergänzt.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=26,
+        fix=0,
+        build=32,
+        date="2026-12-30",
+        kind="milestone",
+        title="Live-Client-Traffic-Graphen (rx_bytes-r / tx_bytes-r) für WLAN- & Kabel-Clients",
+        changes=(
+            "Echte Delta-Durchsatzraten (rx_bytes-r, tx_bytes-r, bytes-r) pro WLAN-Client in sta_table sowie pro kabelgebundenem Client in port_table[].mac_table (Omada Wired trafficDown/Up & MikroTik Single-Host-Access-Ports).",
+            "MikroTik WiFi-Adapter erweitert um echte packets-Zähler sowie tx-rate/rx-rate Link-Geschwindigkeiten; Omada WiFi-Adapter um packetsDown/packetsUp.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

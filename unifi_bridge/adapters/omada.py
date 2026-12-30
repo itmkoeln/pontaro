@@ -456,6 +456,8 @@ class OmadaAdapter(VendorAdapter):
                                 "ip": str(cli.get("ip") or ""),
                                 "hostname": str(cli.get("hostName") or cli.get("name") or ""),
                                 "vlan": _parse_int(cli.get("vid"), 1),
+                                "rx_bytes": _parse_int(cli.get("trafficDown")),
+                                "tx_bytes": _parse_int(cli.get("trafficUp")),
                             }
                         )
                     except ValueError:
@@ -545,6 +547,8 @@ class OmadaAdapter(VendorAdapter):
                 rssi=rssi,
                 rx_bytes=_parse_int(cli.get("trafficDown")),
                 tx_bytes=_parse_int(cli.get("trafficUp")),
+                rx_packets=_parse_int(cli.get("packetsDown") or cli.get("rxPackets")),
+                tx_packets=_parse_int(cli.get("packetsUp") or cli.get("txPackets")),
                 rx_rate_kbps=_parse_int(cli.get("rxRate")),
                 tx_rate_kbps=_parse_int(cli.get("txRate")),
                 uptime=_parse_int(cli.get("uptime")),

@@ -121,6 +121,8 @@ class StationInfo:
     rssi: int = 35
     rx_bytes: int = 0
     tx_bytes: int = 0
+    rx_bytes_r: float = 0.0
+    tx_bytes_r: float = 0.0
     rx_packets: int = 0
     tx_packets: int = 0
     rx_rate_kbps: int = 0

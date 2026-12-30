@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +41,7 @@ class BridgeDaemon:
         self._snapshots: dict[str, DeviceSnapshot] = {}
         self._owner_by_mac: dict[str, VendorAdapter] = {}
         self._adapter_errors: dict[str, str] = {}
+        self._client_counters: dict[tuple[str, str], tuple[float, int, int]] = {}
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -240,6 +242,7 @@ class BridgeDaemon:
 
         # Correlate real LLDP, Omada uplink, and Switch FDB topology across all live devices
         correlate_topology(self._snapshots)
+        self._update_client_rates(snapshots)
 
         for snap in snapshots:
             enabled = self.is_device_enabled(snap.mac)
@@ -251,6 +254,46 @@ class BridgeDaemon:
             if enabled:
                 await self._inform_device(snap, managed.adapter)
         return len(snapshots)
+
+    def _update_client_rates(self, snapshots: list[DeviceSnapshot]) -> None:
+        """Compute real live Bytes/s throughput rates (rx_bytes-r / tx_bytes-r) for WiFi & wired clients."""
+        now_mono = time.monotonic()
+        for snap in snapshots:
+            for vap in snap.vaps:
+                for sta in vap.stations:
+                    key = (snap.mac, sta.mac)
+                    prev = self._client_counters.get(key)
+                    if prev is not None:
+                        dt = now_mono - prev[0]
+                        if dt > 0.05:
+                            sta.rx_bytes_r = max(0.0, (sta.rx_bytes - prev[1]) / dt)
+                            sta.tx_bytes_r = max(0.0, (sta.tx_bytes - prev[2]) / dt)
+                    self._client_counters[key] = (now_mono, sta.rx_bytes, sta.tx_bytes)
+
+            for port in snap.ports:
+                # Never attribute uplink transit traffic to a single MAC entry
+                if port.is_uplink:
+                    for entry in port.mac_table:
+                        entry.pop("rx_bytes", None)
+                        entry.pop("tx_bytes", None)
+                    continue
+                for entry in port.mac_table:
+                    c_mac = str(entry.get("mac") or "")
+                    if not c_mac or ("rx_bytes" not in entry and "tx_bytes" not in entry):
+                        continue
+                    rx_b = int(entry.get("rx_bytes") or 0)
+                    tx_b = int(entry.get("tx_bytes") or 0)
+                    key = (snap.mac, c_mac)
+                    prev = self._client_counters.get(key)
+                    if prev is not None:
+                        dt = now_mono - prev[0]
+                        if dt > 0.05:
+                            rx_r = max(0.0, (rx_b - prev[1]) / dt)
+                            tx_r = max(0.0, (tx_b - prev[2]) / dt)
+                            entry["rx_bytes-r"] = int(round(rx_r))
+                            entry["tx_bytes-r"] = int(round(tx_r))
+                            entry["bytes-r"] = int(round(rx_r + tx_r))
+                    self._client_counters[key] = (now_mono, rx_b, tx_b)
 
     async def _inform_device(self, snapshot: DeviceSnapshot, adapter: VendorAdapter) -> None:
         try:

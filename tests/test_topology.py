@@ -178,3 +178,76 @@ async def test_mikrotik_adapter_parses_ip_neighbor_lldp() -> None:
         assert nb.local_port_name == "sfp-sfpplus1"
         assert nb.chassis_id == "00:0c:29:fe:5b:02"
         assert nb.system_name == "OPNsense-GW"
+
+
+def test_wifi_and_wired_client_live_throughput_rates() -> None:
+    import time
+    from unifi_bridge.adapters.base import StationInfo, VapInfo
+    from unifi_bridge.config import BridgeConfig, UnifiConfig
+    from unifi_bridge.daemon import BridgeDaemon
+
+    daemon = BridgeDaemon(BridgeConfig(unifi=UnifiConfig(inform_url="http://10.11.0.10:8080/inform")))
+    ap_mac = "e4:c3:2a:55:66:01"
+    sta_mac = "11:22:33:44:55:66"
+    sw_mac = "a8:42:a1:33:44:01"
+    lan_mac = "aa:bb:cc:dd:ee:99"
+
+    def _make_snaps(rx: int, tx: int) -> list[DeviceSnapshot]:
+        return [
+            DeviceSnapshot(
+                vendor="omada",
+                device_id=f"omada:{ap_mac}",
+                mac=ap_mac,
+                name="EAP773",
+                ip="10.11.0.20",
+                role=DeviceRole.AP,
+                unifi_model="U7-Pro-Max",
+                firmware_version="1.1.0",
+                vaps=[
+                    VapInfo(
+                        essid="Office",
+                        bssid=ap_mac,
+                        stations=[StationInfo(mac=sta_mac, rx_bytes=rx, tx_bytes=tx, rx_rate_kbps=1200000)],
+                    )
+                ],
+            ),
+            DeviceSnapshot(
+                vendor="omada",
+                device_id=f"omada:{sw_mac}",
+                mac=sw_mac,
+                name="SG3428MP",
+                ip="10.11.0.3",
+                role=DeviceRole.SWITCH,
+                unifi_model="USW-Pro-HD-24-POE",
+                firmware_version="1.20.0",
+                ports=[
+                    PortInfo(
+                        port_idx=5,
+                        name="Port 5",
+                        up=True,
+                        speed_mbps=1000,
+                        mac_table=[{"mac": lan_mac, "ip": "10.11.0.50", "rx_bytes": rx, "tx_bytes": tx}],
+                    )
+                ],
+            ),
+        ]
+
+    s1 = _make_snaps(1_000_000, 500_000)
+    daemon._update_client_rates(s1)
+    # Shift stored timestamp back by 10 seconds to test deterministic rate math
+    for k, (_, rx_b, tx_b) in list(daemon._client_counters.items()):
+        daemon._client_counters[k] = (time.monotonic() - 10.0, rx_b, tx_b)
+
+    s2 = _make_snaps(2_000_000, 750_000)
+    daemon._update_client_rates(s2)
+
+    ap_payload = build_inform_payload(s2[0], DeviceAdoptState(mac=ap_mac, adopted=True), "http://10.11.0.10:8080/inform")
+    sta_entry = ap_payload["vap_table"][0]["sta_table"][0]
+    assert 90_000 <= sta_entry["rx_bytes-r"] <= 110_000
+    assert 20_000 <= sta_entry["tx_bytes-r"] <= 30_000
+    assert sta_entry["bytes-r"] == sta_entry["rx_bytes-r"] + sta_entry["tx_bytes-r"]
+
+    sw_payload = build_inform_payload(s2[1], DeviceAdoptState(mac=sw_mac, adopted=True), "http://10.11.0.10:8080/inform")
+    wired_entry = sw_payload["port_table"][0]["mac_table"][0]
+    assert 90_000 <= wired_entry["rx_bytes-r"] <= 110_000
+    assert 20_000 <= wired_entry["tx_bytes-r"] <= 30_000

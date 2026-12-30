@@ -392,6 +392,13 @@ class MikrotikAdapter(VendorAdapter):
                     media = "SFP"
                 else:
                     media = "GE"
+                port_rx = _parse_int(iface.get("rx-byte"))
+                port_tx = _parse_int(iface.get("tx-byte"))
+                port_fdb = fdb_by_iface.get(if_name, [])
+                # For single-host access ports, real port byte counters equal that host's traffic
+                if len(port_fdb) == 1:
+                    port_fdb[0]["rx_bytes"] = port_rx
+                    port_fdb[0]["tx_bytes"] = port_tx
                 ports.append(
                     PortInfo(
                         port_idx=port_idx,
@@ -401,8 +408,8 @@ class MikrotikAdapter(VendorAdapter):
                         speed_mbps=speed_mbps,
                         full_duplex=full_duplex,
                         media=media,
-                        rx_bytes=_parse_int(iface.get("rx-byte")),
-                        tx_bytes=_parse_int(iface.get("tx-byte")),
+                        rx_bytes=port_rx,
+                        tx_bytes=port_tx,
                         rx_packets=_parse_int(iface.get("rx-packet")),
                         tx_packets=_parse_int(iface.get("tx-packet")),
                         rx_errors=_parse_int(iface.get("rx-error")),
@@ -415,7 +422,7 @@ class MikrotikAdapter(VendorAdapter):
                         pvid=pvid_by_iface.get(if_name),
                         tagged_vlans=sorted(tagged_by_iface.get(if_name, set())),
                         sfp=sfp_info,
-                        mac_table=fdb_by_iface.get(if_name, []),
+                        mac_table=port_fdb,
                     )
                 )
 
@@ -632,6 +639,11 @@ class MikrotikAdapter(VendorAdapter):
             bytes_pair = str(reg.get("bytes") or "0,0").split(",")
             tx_bytes = _parse_int(bytes_pair[0]) if len(bytes_pair) >= 1 else 0
             rx_bytes = _parse_int(bytes_pair[1]) if len(bytes_pair) >= 2 else 0
+            pkts_pair = str(reg.get("packets") or "0,0").split(",")
+            tx_packets = _parse_int(pkts_pair[0]) if len(pkts_pair) >= 1 else 0
+            rx_packets = _parse_int(pkts_pair[1]) if len(pkts_pair) >= 2 else 0
+            tx_rate_kbps = _parse_speed_mbps(reg.get("tx-rate")) * 1000
+            rx_rate_kbps = _parse_speed_mbps(reg.get("rx-rate")) * 1000
             ip_addr = self._last_arp_by_mac.get(sta_mac) or dhcp_by_mac.get(sta_mac, ("", ""))[0]
             hostname = dhcp_by_mac.get(sta_mac, ("", ""))[1]
 
@@ -643,6 +655,10 @@ class MikrotikAdapter(VendorAdapter):
                 rssi=max(1, signal_dbm + 95),
                 rx_bytes=rx_bytes,
                 tx_bytes=tx_bytes,
+                rx_packets=rx_packets,
+                tx_packets=tx_packets,
+                rx_rate_kbps=rx_rate_kbps,
+                tx_rate_kbps=tx_rate_kbps,
                 uptime=parse_routeros_uptime(reg.get("uptime")),
             )
             vap.stations.append(sta)

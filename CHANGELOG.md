@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.26.0 (Build 32) — 2026-12-30 · *Milestone*
+**Live-Client-Traffic-Graphen (`rx_bytes-r` / `tx_bytes-r`) für WLAN- & Kabel-Clients**
+- **Echte Live-Durchsatzraten für WLAN-Clients:** `BridgeDaemon` berechnet aus aufeinanderfolgenden echten Byte-Zählern die realen Raten `rx_bytes-r`, `tx_bytes-r` und `bytes-r` und pusht sie in `vap_table[].sta_table[]` (für UniFi v8/v9 Client-Activity & Echtzeit-Graphen).
+- **MikroTik & Omada WiFi-Telemetrie erweitert:** MikroTik liest zusätzlich `packets` (`rx_packets`/`tx_packets`) und `tx-rate`/`rx-rate` aus der Registration-Table; Omada liest `packetsDown`/`packetsUp`.
+- **Kabelgebundene Client-Traffic-Zähler:** Omada Wired Clients liefern `trafficDown`/`trafficUp` und MikroTik Single-Host-Access-Ports (ohne Uplink-Ports) liefern die realen Port-Counter inkl. Live-Raten im `port_table[].mac_table`.
+
 ## 1.25.0 (Build 31) — 2026-12-30 · *Milestone*
 **Echtes LLDP-, FDB- & Uplink-Topologie-Mapping für die UniFi Topologie-Grafik**
 - **Cross-Vendor Topologie-Korrelator** (`unifi_bridge/topology.py`): Verbindet echte MikroTik-Nachbarn (`/rest/ip/neighbor`), Omada-Uplink-Metadaten (`uplinkMac` / `uplinkPort`) und Switch-FDBs (`mac_table`) per BFS ab dem Gateway zu einer sauberen Hierarchie (`Gateway → Core-Switch → Access-Switch → AP`), inkl. Kanonisierung von Interface-MACs (z. B. OPNsense `vmx2` → Inform-MAC).
