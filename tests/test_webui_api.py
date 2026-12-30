@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.37.1 (Build ")
+        assert cl_data["current"]["display"].startswith("1.37.2 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -390,5 +390,10 @@ async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path)
         # 4. /health stays open even for foreign IP (Docker healthchecks)
         r_health = await client.get("/health", headers={"X-Forwarded-For": "203.0.113.55"})
         assert r_health.status == 200
+
+    # 5. Bare IP URLs auto-prefix https://
+    from unifi_bridge.config import OpnsenseConfig
+    opn = OpnsenseConfig(url="10.11.0.1", api_key="k", api_secret="s")
+    assert opn.url == "https://10.11.0.1"
 
     await daemon.stop()

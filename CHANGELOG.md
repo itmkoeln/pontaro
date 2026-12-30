@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.37.2 (Build 48) — 2026-12-30 · *Fix*
+**Auto-HTTPS URL-Normalisierung & OPNsense 26.x Live-Kompatibilität**
+- **Auto-`https://` für alle Geräte-URLs:** Wird in der WebUI oder Config nur eine IP wie `10.11.0.1` ohne Schema eingetragen, ergänzt Pontaro automatisch `https://`.
+- **Klare OPNsense-Fehlerdiagnose:** Verbindungs- und Authentifizierungsfehler (`HTTP 401`/`403`/Timeout) werden im Verbindungstest direkt angezeigt statt der irreführenden Meldung *„no interfaces with MAC addresses“*.
+- **OPNsense 25.x/26.x Fallback:** Unterstützt zusätzlich `/api/interfaces/overview/export` sowie `macaddr_hw`, falls `getInterfaceConfig` leer zurückkommt.
+
 ## 1.37.1 (Build 47) — 2026-12-30 · *Fix*
 **Konfigurierbare IP-Allowlist (CIDRs + alternative IP-Bereiche), Reverse-Proxy-Trust & UniFi 11.2 Integrations-Pfad**
 - **Konfigurierbare IP-Allowlist (`API_ALLOWED_CIDRS` / `api.allowed_cidrs`):** Unterstützt beliebige IPv4/IPv6-Subnetze (z. B. Management-VLAN `10.11.0.0/24` + alternative Netze/VPNs wie `192.168.178.0/24`, `10.8.0.0/24`); leer = offen für alle. `/health` und Loopback bleiben immer erreichbar.

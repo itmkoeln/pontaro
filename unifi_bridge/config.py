@@ -44,6 +44,17 @@ def normalize_mac(mac: str) -> str:
     return ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
 
 
+def _normalize_http_url(value: Any, *, default_scheme: str = "https") -> Any:
+    if not isinstance(value, str):
+        return value
+    raw = value.strip().rstrip("/")
+    if not raw:
+        return raw
+    if "://" not in raw:
+        return f"{default_scheme}://{raw}"
+    return raw
+
+
 class UnifiConfig(BaseModel):
     inform_url: str = Field(
         ...,
@@ -177,6 +188,11 @@ class OpnsenseConfig(BaseModel):
         description="OPNsense firewall alias name used for client blocking",
     )
 
+    @field_validator("url", mode="before")
+    @classmethod
+    def _norm_url(cls, v: Any) -> Any:
+        return _normalize_http_url(v, default_scheme="https")
+
     @field_validator("mac")
     @classmethod
     def _validate_mac(cls, v: str | None) -> str | None:
@@ -198,6 +214,11 @@ class PfsenseConfig(BaseModel):
     wan_interface: str = Field(default="wan", description="pfSense primary WAN interface name")
     wan2_interface: str | None = Field(default=None, description="Optional pfSense secondary WAN interface (e.g. opt1)")
     block_alias: str = Field(default="unifi_bridge_blocked", description="pfSense firewall alias name used for client blocking")
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _norm_url(cls, v: Any) -> Any:
+        return _normalize_http_url(v, default_scheme="https")
 
     @field_validator("mac")
     @classmethod
@@ -227,6 +248,11 @@ class OmadaConfig(BaseModel):
     include_macs: list[str] = Field(default_factory=list)
     exclude_macs: list[str] = Field(default_factory=list)
 
+    @field_validator("url", mode="before")
+    @classmethod
+    def _norm_url(cls, v: Any) -> Any:
+        return _normalize_http_url(v, default_scheme="https")
+
     @field_validator("include_macs", "exclude_macs")
     @classmethod
     def _validate_mac_list(cls, values: list[str]) -> list[str]:
@@ -255,6 +281,11 @@ class MikrotikDeviceConfig(BaseModel):
         description="RouterOS firewall address-list used for client blocking",
     )
 
+    @field_validator("url", mode="before")
+    @classmethod
+    def _norm_url(cls, v: Any) -> Any:
+        return _normalize_http_url(v, default_scheme="https")
+
     @field_validator("mac")
     @classmethod
     def _validate_mac(cls, v: str | None) -> str | None:
@@ -263,6 +294,11 @@ class MikrotikDeviceConfig(BaseModel):
 
 class FritzboxDeviceConfig(BaseModel):
     name: str
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _norm_url(cls, v: Any) -> Any:
+        return _normalize_http_url(v, default_scheme="https")
     url: str = Field(..., description="FRITZ!Box TR-064 URL, e.g. https://10.0.0.1:49443 or http://10.0.0.1:49000")
     username: str = ""
     password: str = ""

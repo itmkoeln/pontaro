@@ -669,6 +669,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "UniFi Setup- & Komponenten-Assistent auf UniFi Network 11.2 / UniFi OS Server aktualisiert (Einstellungen -> System -> Integrations, Web-Port z. B. :11443).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=37,
+        fix=2,
+        build=48,
+        date="2026-12-30",
+        kind="fix",
+        title="Auto-HTTPS URL-Normalisierung, klare OPNsense-Fehlerdiagnose & OPNsense 26.x /api/interfaces/overview/export Fallback",
+        changes=(
+            "Alle Geräte-URLs (OPNsense, pfSense, Omada, MikroTik, FRITZ!Box) ergänzen fehlendes 'https://' automatisch (z. B. '10.11.0.1' -> 'https://10.11.0.1').",
+            "OpnsenseAdapter meldet Verbindungs- und Auth-Fehler (401/403/Timeout) jetzt klar statt irreführender MAC-Fehlermeldung und nutzt /api/interfaces/overview/export als Fallback für OPNsense 25.x/26.x.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

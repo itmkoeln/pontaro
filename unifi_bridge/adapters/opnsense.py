@@ -117,6 +117,8 @@ class OpnsenseAdapter(VendorAdapter):
             timeout=httpx.Timeout(config.request_timeout_seconds),
         )
         self._last_arp_by_mac: dict[str, str] = {}
+        self._last_http_error: str | None = None
+        self._any_http_ok: bool = False
         # Tracks (monotonic_ts, rx_bytes, tx_bytes, rx_packets, tx_packets) per interface for real rate graphs
         self._prev_if_counters: dict[str, tuple[float, int, int, int, int]] = {}
 
@@ -134,8 +136,11 @@ class OpnsenseAdapter(VendorAdapter):
             try:
                 resp = await self._http.get(path)
                 if resp.status_code == 200:
+                    self._any_http_ok = True
                     return resp.json()
+                self._last_http_error = f"HTTP {resp.status_code} auf {path}"
             except Exception as exc:
+                self._last_http_error = f"{type(exc).__name__}: {exc}"
                 logger.debug("OPNsense optional endpoint %s failed: %s", path, exc)
         return None
 
@@ -143,11 +148,39 @@ class OpnsenseAdapter(VendorAdapter):
         if not self._config.enabled:
             return []
 
+        self._last_http_error = None
+        self._any_http_ok = False
         sys_time = await self._try_get_json("/api/diagnostics/system/systemTime") or {}
         sys_res = await self._try_get_json("/api/diagnostics/system/systemResources") or {}
         fw_info = await self._try_get_json("/api/core/firmware/info", "/api/core/firmware/status") or {}
         if_stats_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceStatistics") or {}
         if_cfg_raw = await self._try_get_json("/api/diagnostics/interface/getInterfaceConfig") or {}
+        if not if_cfg_raw:
+            overview_raw = await self._try_get_json("/api/interfaces/overview/export")
+            if isinstance(overview_raw, list):
+                converted: dict[str, Any] = {}
+                for row in overview_raw:
+                    if not isinstance(row, dict):
+                        continue
+                    key = str(row.get("identifier") or row.get("device") or "").strip()
+                    if not key:
+                        continue
+                    addr4 = str(row.get("addr4") or "").strip()
+                    ip4, bits4 = (addr4.split("/", 1) + ["24"])[:2] if addr4 else ("", "24")
+                    converted[key] = {
+                        "macaddr": row.get("macaddr") or row.get("macaddr_hw") or row.get("mac"),
+                        "device": row.get("device") or key,
+                        "description": row.get("description") or key,
+                        "status": row.get("status") or "up",
+                        "media": row.get("media") or "",
+                        "ipv4": [{"ipaddr": ip4, "subnetbits": bits4}] if ip4 else [],
+                        "ipv6": [row["addr6"]] if row.get("addr6") else [],
+                    }
+                if_cfg_raw = converted
+        if not self._any_http_ok:
+            raise RuntimeError(
+                f"OPNsense unter {self._base_url} nicht erreichbar oder Authentifizierung fehlgeschlagen ({self._last_http_error or 'keine Antwort'})"
+            )
         arp_raw = await self._try_get_json(
             "/api/diagnostics/interface/getArp",
             "/api/diagnostics/interface/get_arp",
@@ -211,7 +244,7 @@ class OpnsenseAdapter(VendorAdapter):
             for if_name, cfg in if_cfg_raw.items():
                 if not isinstance(cfg, dict) or if_name.startswith(("lo", "pflog", "enc")):
                     continue
-                raw_mac = cfg.get("macaddr") or cfg.get("mac")
+                raw_mac = cfg.get("macaddr") or cfg.get("macaddr_hw") or cfg.get("mac")
                 if not raw_mac:
                     continue
                 try:
