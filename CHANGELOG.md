@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.17 (Build 69) — 2026-12-30 · *Fix*
+**`UXGPRO` WAN-Online-Telemetrie (`if_table` `gateways`/`is_uplink`/`latency`, `uptime_stats` `time_period`, `last_wan_interfaces`)**
+- Ergänzt `gateways`, `dns`, `is_uplink`, `latency`, `drops` und `uptime` direkt in `if_table` (`eth2`/`eth3`) sowie in `wan1`/`wan2`, ergänzt `time_period: 86400` & `alerting_monitors: []` in `uptime_stats` und sendet `last_wan_interfaces` / `last_wan_status`, damit UniFi Network 11.2 beide WANs als **Online** anzeigt.
+
 ## 1.39.16 (Build 68) — 2026-12-30 · *Fix*
 **`UXGPRO` Gateway-Port-Mapping im Importer immer kanonisch schreiben (`eth2=WAN`, `eth3=WAN2`)**
 - Beim Geräte-Sync in UniFi überschreibt der Importer für `UXGPRO` jetzt vorhandene vertauschte/kaputte `ethernet_overrides` atomar per `PUT rest/device/{id}` mit der sauberen Zuordnung (`eth0=LAN`, `eth1=LAN2`, `eth2=WAN`, `eth3=WAN2` bzw. `LAN2`).

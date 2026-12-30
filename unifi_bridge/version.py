@@ -938,6 +938,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Beim Geräte-Sync in UniFi schreibt der Importer für UXGPRO jetzt immer die saubere ethernet_overrides-Zuordnung (eth0=LAN, eth1=LAN2, eth2=WAN, eth3=WAN2 bzw. LAN2) per PUT rest/device/{id}, statt bestehende kaputte/vertauschte Overrides aus UniFi beizubehalten.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=17,
+        build=69,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO WAN-Online-Telemetrie in if_table, wan1/wan2, uptime_stats & last_wan_interfaces",
+        changes=(
+            "Ergänzt gateways, dns, is_uplink, latency, drops & uptime direkt in if_table (eth2/eth3) sowie wan1/wan2, ergänzt time_period & alerting_monitors in uptime_stats und meldet last_wan_interfaces/last_wan_status für den grünen Online-Status in UniFi Network 11.2.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
