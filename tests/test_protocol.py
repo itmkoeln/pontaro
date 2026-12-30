@@ -245,6 +245,7 @@ def test_portainer_env_config_loader(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setenv("MIKROTIK_1_NAME", "CRS328")
     monkeypatch.setenv("MIKROTIK_1_URL", "https://192.168.1.2")
     monkeypatch.setenv("MIKROTIK_1_ROLE", "switch")
+    monkeypatch.setenv("RUNTIME_CONFIG_FILE", str(tmp_path / "runtime_config.json"))
 
     cfg = load_config(tmp_path / "nonexistent.yaml")
     assert cfg.unifi.inform_url == "http://192.168.1.10:8080/inform"

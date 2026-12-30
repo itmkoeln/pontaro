@@ -259,8 +259,52 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                 "networkgroup": f"LAN{idx + 1}" if idx > 0 else "LAN",
             }
         )
+    if snapshot.vpn_tunnels:
+        for vpn in snapshot.vpn_tunnels:
+            networks.append(
+                {
+                    "name": vpn.name,
+                    "purpose": "vpn-client" if vpn.vpn_type == "wireguard" else "remote-user-vpn",
+                    "vpn_type": vpn.vpn_type,
+                    "ip": vpn.local_ip,
+                    "enabled": vpn.up,
+                    "num_sta": vpn.peers_online,
+                    "rx_bytes": vpn.rx_bytes,
+                    "tx_bytes": vpn.tx_bytes,
+                    "networkgroup": "VPN",
+                }
+            )
+        payload["vpn_table"] = [
+            {
+                "name": vpn.name,
+                "type": vpn.vpn_type,
+                "up": vpn.up,
+                "remote_host": vpn.remote_host,
+                "local_ip": vpn.local_ip,
+                "rx_bytes": vpn.rx_bytes,
+                "tx_bytes": vpn.tx_bytes,
+                "peers_online": vpn.peers_online,
+            }
+            for vpn in snapshot.vpn_tunnels
+        ]
+
     if networks:
         payload["network_table"] = networks
+
+    if snapshot.speedtest is not None:
+        st = snapshot.speedtest
+        payload["speedtest-status"] = {
+            "latency": int(round(st.latency_ms)),
+            "rundate": st.rundate,
+            "runtime": 15,
+            "status_download": 2,
+            "status_ping": 2,
+            "status_summary": 2,
+            "status_upload": 2,
+            "xput_download": round(st.download_mbps, 2),
+            "xput_upload": round(st.upload_mbps, 2),
+            "server": {"desc": st.server} if st.server else {},
+        }
 
     if snapshot.arp_table:
         payload["arp_table"] = [

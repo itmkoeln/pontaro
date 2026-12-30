@@ -33,6 +33,7 @@ from unifi_bridge.config import (
     normalize_mac,
 )
 from unifi_bridge.daemon import BridgeDaemon
+from unifi_bridge.exporter import apply_export_to_vendor, preview_export_from_unifi
 from unifi_bridge.importer import ImportBundle, apply_import, preview_import
 from unifi_bridge.version import (
     APP_NAME,
@@ -504,6 +505,39 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             )
         return web.json_response({"mac": mac, "started": ok})
 
+    async def handle_export_preview(request: web.Request) -> web.Response:
+        body = await request.json()
+        target = str(body.get("target") or "").strip()
+        if not target:
+            return web.json_response({"error": "target erforderlich (opnsense|omada|mikrotik:<name>)"}, status=400)
+        try:
+            result = await preview_export_from_unifi(daemon.config, target)
+            return web.json_response(result)
+        except Exception as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
+    async def handle_export_apply(request: web.Request) -> web.Response:
+        body = await request.json()
+        target = str(body.get("target") or "").strip()
+        if not target:
+            return web.json_response({"error": "target erforderlich"}, status=400)
+        try:
+            result = await apply_export_to_vendor(
+                daemon.config,
+                target,
+                networks=list(body.get("networks") or []),
+                wlans=list(body.get("wlans") or []),
+            )
+            if daemon.database is not None:
+                await daemon.database.log_event(
+                    "config_export",
+                    f"UniFi → {target} Export: {len(result['created_networks'])} VLANs, {len(result['created_wlans'])} WLANs",
+                    vendor=target.split(":")[0],
+                )
+            return web.json_response(result)
+        except Exception as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/status", handle_status)
@@ -522,6 +556,8 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_post("/api/test/{vendor}", handle_test_vendor)
     app.router.add_post("/api/import/preview", handle_import_preview)
     app.router.add_post("/api/import/apply", handle_import_apply)
+    app.router.add_post("/api/export/preview", handle_export_preview)
+    app.router.add_post("/api/export/apply", handle_export_apply)
     app.router.add_get("/api/omada/profiles", handle_omada_profiles)
     app.router.add_get("/api/fritzbox/profiles", handle_fritzbox_profiles)
     app.router.add_post("/api/omada/ports/validate", handle_omada_ports_validate)

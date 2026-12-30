@@ -17,9 +17,11 @@ from unifi_bridge.adapters.base import (
     DeviceSnapshot,
     GatewayHealth,
     InterfaceInfo,
+    SpeedtestResult,
     SystemStats,
     UpdateStatus,
     VendorAdapter,
+    VpnTunnelInfo,
 )
 from unifi_bridge.config import OpnsenseConfig, normalize_mac
 
@@ -154,6 +156,11 @@ class OpnsenseAdapter(VendorAdapter):
             "/api/kea/leases4/search",
         ) or {}
         gw_status_raw = await self._try_get_json("/api/routes/gateway/status") or {}
+        sys_temp_raw = await self._try_get_json("/api/diagnostics/system/systemTemperature") or []
+        wg_raw = await self._try_get_json("/api/wireguard/service/show") or {}
+        ipsec_raw = await self._try_get_json("/api/ipsec/sessions/search_phase1") or {}
+        ovpn_raw = await self._try_get_json("/api/openvpn/service/search_sessions") or {}
+        speedtest_raw = await self._try_get_json("/api/speedtest/service/showstat") or {}
 
         # System telemetry
         uptime_seconds = _parse_opnsense_uptime(sys_time.get("uptime"))
@@ -337,6 +344,26 @@ class OpnsenseAdapter(VendorAdapter):
             wan2_name=self._config.wan2_interface,
         )
 
+        # System temperatures (/api/diagnostics/system/systemTemperature)
+        temp_c: float | None = None
+        temperatures: list[dict[str, object]] = []
+        if isinstance(sys_temp_raw, list):
+            for sensor in sys_temp_raw:
+                if not isinstance(sensor, dict):
+                    continue
+                t_val = _parse_float(sensor.get("temperature"))
+                t_name = str(sensor.get("device") or sensor.get("sensor") or "cpu").strip()
+                if t_val > 0:
+                    temperatures.append({"name": t_name, "type": "cpu" if "cpu" in t_name.lower() else "board", "value": int(round(t_val))})
+                    if temp_c is None:
+                        temp_c = t_val
+
+        # VPN tunnels (WireGuard + IPsec + OpenVPN)
+        vpn_tunnels = self._parse_vpn_tunnels(wg_raw, ipsec_raw, ovpn_raw)
+
+        # Speedtest history (os-speedtest-community)
+        speedtest = self._parse_speedtest(speedtest_raw)
+
         snapshot = DeviceSnapshot(
             vendor=self.vendor_name,
             device_id=f"opnsense:{primary_mac}",
@@ -357,11 +384,15 @@ class OpnsenseAdapter(VendorAdapter):
                 loadavg_1=load_parts[0],
                 loadavg_5=load_parts[1],
                 loadavg_15=load_parts[2],
+                temperature_c=temp_c,
+                temperatures=temperatures,
             ),
             interfaces=interfaces,
             arp_table=arp_table,
             gateway_health=gateway_health,
             gateway_health_wan2=gateway_health_wan2,
+            vpn_tunnels=vpn_tunnels,
+            speedtest=speedtest,
         )
         return [snapshot]
 
@@ -425,6 +456,167 @@ class OpnsenseAdapter(VendorAdapter):
             ):
                 return val
         return {}
+
+    @staticmethod
+    def _parse_vpn_tunnels(wg_raw: Any, ipsec_raw: Any, ovpn_raw: Any) -> list[VpnTunnelInfo]:
+        tunnels: list[VpnTunnelInfo] = []
+        # WireGuard (/api/wireguard/service/show -> rows)
+        wg_rows = wg_raw.get("rows", []) if isinstance(wg_raw, dict) else []
+        wg_by_if: dict[str, VpnTunnelInfo] = {}
+        for row in wg_rows:
+            if not isinstance(row, dict):
+                continue
+            if_name = str(row.get("if") or row.get("ifname") or "wg0")
+            entry = wg_by_if.setdefault(
+                if_name,
+                VpnTunnelInfo(
+                    name=str(row.get("name") or if_name),
+                    vpn_type="wireguard",
+                    up=str(row.get("status") or "up").lower() in ("up", "online", "active", "1"),
+                ),
+            )
+            if row.get("type") == "peer" or row.get("transfer-rx") is not None or row.get("transfer-tx") is not None:
+                entry.rx_bytes += _parse_int(row.get("transfer-rx"))
+                entry.tx_bytes += _parse_int(row.get("transfer-tx"))
+                entry.peers_online += 1
+        tunnels.extend(wg_by_if.values())
+
+        # IPsec (/api/ipsec/sessions/search_phase1 -> rows)
+        for idx, row in enumerate((ipsec_raw.get("rows", []) if isinstance(ipsec_raw, dict) else []), start=1):
+            if not isinstance(row, dict):
+                continue
+            tunnels.append(
+                VpnTunnelInfo(
+                    name=str(row.get("name") or row.get("ikeid") or f"IPsec-{idx}"),
+                    vpn_type="ipsec",
+                    up=bool(row.get("connected", True)),
+                    remote_host=str(row.get("remote-host") or ""),
+                    local_ip=str(row.get("local-host") or ""),
+                    rx_bytes=_parse_int(row.get("bytes-in")),
+                    tx_bytes=_parse_int(row.get("bytes-out")),
+                    peers_online=1 if row.get("connected", True) else 0,
+                )
+            )
+
+        # OpenVPN (/api/openvpn/service/search_sessions -> rows)
+        for idx, row in enumerate((ovpn_raw.get("rows", []) if isinstance(ovpn_raw, dict) else []), start=1):
+            if not isinstance(row, dict):
+                continue
+            tunnels.append(
+                VpnTunnelInfo(
+                    name=str(row.get("description") or row.get("common_name") or f"OpenVPN-{idx}"),
+                    vpn_type="openvpn",
+                    up=str(row.get("status") or "connected").lower() in ("connected", "up", "ok"),
+                    remote_host=str(row.get("real_address") or ""),
+                    local_ip=str(row.get("virtual_address") or ""),
+                    rx_bytes=_parse_int(row.get("bytes_received")),
+                    tx_bytes=_parse_int(row.get("bytes_sent")),
+                    peers_online=1,
+                )
+            )
+        return tunnels
+
+    @staticmethod
+    def _parse_speedtest(raw: Any) -> SpeedtestResult | None:
+        if not isinstance(raw, dict) or not raw:
+            return None
+        down = _parse_float(raw.get("download") or raw.get("download_avg") or raw.get("xput_download"))
+        up = _parse_float(raw.get("upload") or raw.get("upload_avg") or raw.get("xput_upload"))
+        lat = _parse_float(raw.get("latency") or raw.get("latency_avg"))
+        if down <= 0 and up <= 0:
+            return None
+        return SpeedtestResult(
+            download_mbps=down,
+            upload_mbps=up,
+            latency_ms=lat,
+            rundate=_parse_int(raw.get("timestamp") or raw.get("rundate"), int(time.time())),
+            server=str(raw.get("server") or raw.get("server_name") or ""),
+        )
+
+    async def set_client_rate_limit(
+        self,
+        device: DeviceSnapshot,
+        client_mac: str,
+        *,
+        down_kbps: int | None,
+        up_kbps: int | None,
+        client_ip: str | None = None,
+    ) -> bool:
+        """Apply a per-client bandwidth limit using OPNsense Traffic Shaper pipes & rules."""
+        target = client_ip or self._last_arp_by_mac.get(client_mac.lower())
+        if not target:
+            logger.warning("Cannot rate-limit %s on OPNsense: IP unknown", client_mac)
+            return False
+        tag = f"pontaro-{client_mac.lower().replace(':', '')}"
+        applied = False
+        if down_kbps and down_kbps > 0:
+            p_resp = await self._http.post(
+                "/api/trafficshaper/settings/add_pipe",
+                json={
+                    "pipe": {
+                        "enabled": "1",
+                        "bandwidth": str(down_kbps),
+                        "bandwidthMetric": "Kbit",
+                        "description": f"{tag}-down",
+                    }
+                },
+            )
+            p_resp.raise_for_status()
+            pipe_uuid = (p_resp.json() or {}).get("uuid")
+            if pipe_uuid:
+                r_resp = await self._http.post(
+                    "/api/trafficshaper/settings/add_rule",
+                    json={
+                        "rule": {
+                            "enabled": "1",
+                            "interface": self._config.wan_interface,
+                            "destination": f"{target}/32",
+                            "target": pipe_uuid,
+                            "description": f"{tag}-down-rule",
+                        }
+                    },
+                )
+                r_resp.raise_for_status()
+                applied = True
+        if up_kbps and up_kbps > 0:
+            p_resp = await self._http.post(
+                "/api/trafficshaper/settings/add_pipe",
+                json={
+                    "pipe": {
+                        "enabled": "1",
+                        "bandwidth": str(up_kbps),
+                        "bandwidthMetric": "Kbit",
+                        "description": f"{tag}-up",
+                    }
+                },
+            )
+            p_resp.raise_for_status()
+            pipe_uuid = (p_resp.json() or {}).get("uuid")
+            if pipe_uuid:
+                r_resp = await self._http.post(
+                    "/api/trafficshaper/settings/add_rule",
+                    json={
+                        "rule": {
+                            "enabled": "1",
+                            "interface": self._config.wan_interface,
+                            "source": f"{target}/32",
+                            "target": pipe_uuid,
+                            "description": f"{tag}-up-rule",
+                        }
+                    },
+                )
+                r_resp.raise_for_status()
+                applied = True
+        if applied:
+            await self._http.post("/api/trafficshaper/service/reconfigure", json={})
+        return applied
+
+    async def run_speedtest(self, device: DeviceSnapshot) -> SpeedtestResult | None:
+        """Trigger a real speedtest via OPNsense os-speedtest-community plugin."""
+        resp = await self._http.post("/api/speedtest/service/run", json={})
+        resp.raise_for_status()
+        data = resp.json() if resp.content else {}
+        return self._parse_speedtest(data)
 
     async def reboot_device(self, device: DeviceSnapshot) -> bool:
         logger.warning("Executing real reboot on OPNsense gateway %s", self._config.name)

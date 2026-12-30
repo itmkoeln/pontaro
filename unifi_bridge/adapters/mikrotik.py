@@ -23,6 +23,7 @@ from unifi_bridge.adapters.base import (
     UpdateStatus,
     VapInfo,
     VendorAdapter,
+    VpnTunnelInfo,
 )
 from unifi_bridge.adapters.mikrotik_profiles import match_mikrotik_profile
 from unifi_bridge.config import MikrotikDeviceConfig, normalize_mac
@@ -168,6 +169,9 @@ class MikrotikAdapter(VendorAdapter):
         bridge_ports_raw = await self._try_get("/rest/interface/bridge/port") or []
         bridge_vlans_raw = await self._try_get("/rest/interface/bridge/vlan") or []
         neighbors_raw = await self._try_get("/rest/ip/neighbor") or []
+        wg_ifaces_raw = await self._try_get("/rest/interface/wireguard") or []
+        wg_peers_raw = await self._try_get("/rest/interface/wireguard/peers") or []
+        ipsec_peers_raw = await self._try_get("/rest/ip/ipsec/active-peers") or []
         arp_raw = await self._try_get("/rest/ip/arp") or []
         dhcp_raw = await self._try_get("/rest/ip/dhcp-server/lease") or []
 
@@ -378,6 +382,8 @@ class MikrotikAdapter(VendorAdapter):
                         tx_bytes=_parse_int(iface.get("tx-byte")),
                         rx_packets=_parse_int(iface.get("rx-packet")),
                         tx_packets=_parse_int(iface.get("tx-packet")),
+                        rx_broadcast=_parse_int(eth_detail.get("rx-broadcast") or iface.get("rx-broadcast")),
+                        rx_multicast=_parse_int(eth_detail.get("rx-multicast") or iface.get("rx-multicast")),
                         rx_errors=_parse_int(iface.get("rx-error")),
                         tx_errors=_parse_int(iface.get("tx-error")),
                         rx_dropped=_parse_int(iface.get("rx-drop")),
@@ -431,6 +437,8 @@ class MikrotikAdapter(VendorAdapter):
                         tx_bytes=port_tx,
                         rx_packets=_parse_int(iface.get("rx-packet")),
                         tx_packets=_parse_int(iface.get("tx-packet")),
+                        rx_broadcast=_parse_int(eth_detail.get("rx-broadcast") or iface.get("rx-broadcast")),
+                        rx_multicast=_parse_int(eth_detail.get("rx-multicast") or iface.get("rx-multicast")),
                         rx_errors=_parse_int(iface.get("rx-error")),
                         tx_errors=_parse_int(iface.get("tx-error")),
                         poe_capable=poe is not None,
@@ -487,11 +495,21 @@ class MikrotikAdapter(VendorAdapter):
                 )
             )
 
-        # Build VAPs if WiFi/Wireless interfaces exist
+        # Build VAPs if WiFi/Wireless interfaces exist + poll live RF monitor (noise-floor, CCQ, utilization)
         vaps = self._build_vaps(
             wifi_ifaces if isinstance(wifi_ifaces, list) else [],
             wifi_regs if isinstance(wifi_regs, list) else [],
             dhcp_by_mac,
+        )
+        if vaps and isinstance(wifi_ifaces, list):
+            await self._enrich_wifi_rf_monitor(wifi_ifaces, vaps)
+
+        # Build real VPN tunnel telemetry (WireGuard + IPsec)
+        vpn_tunnels = self._build_vpn_tunnels(
+            wg_ifaces_raw if isinstance(wg_ifaces_raw, list) else [],
+            wg_peers_raw if isinstance(wg_peers_raw, list) else [],
+            ipsec_peers_raw if isinstance(ipsec_peers_raw, list) else [],
+            ip_by_iface,
         )
 
         # Determine DeviceRole & UniFi model (auto-detect known RouterBOARDs like CRS326-24G-2S+RM)
@@ -547,6 +565,7 @@ class MikrotikAdapter(VendorAdapter):
                 vaps=vaps,
                 arp_table=arp_table,
                 lldp_neighbors=lldp_neighbors,
+                vpn_tunnels=vpn_tunnels,
             )
         ]
 
@@ -690,6 +709,89 @@ class MikrotikAdapter(VendorAdapter):
 
         return list(vaps_by_name.values())
 
+    async def _enrich_wifi_rf_monitor(self, wifi_ifaces: list[dict[str, Any]], vaps: list[VapInfo]) -> None:
+        """Query MikroTik /rest/interface/wifi/monitor (or wireless/monitor) for real noise-floor & CCQ."""
+        vap_by_ssid = {v.essid: v for v in vaps}
+        for wif in wifi_ifaces:
+            if not isinstance(wif, dict) or _parse_bool(wif.get("disabled")):
+                continue
+            if_name = str(wif.get("name") or "")
+            ssid = str(wif.get("configuration.ssid") or wif.get("ssid") or if_name)
+            vap = vap_by_ssid.get(ssid)
+            if vap is None or not if_name:
+                continue
+            mon_item: dict[str, Any] | None = None
+            for ep in ("/rest/interface/wifi/monitor", "/rest/interface/wireless/monitor"):
+                try:
+                    resp = await self._http.post(ep, json={"numbers": if_name, "once": ""})
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        cand = data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else None)
+                        if isinstance(cand, dict):
+                            mon_item = cand
+                            break
+                except Exception:
+                    continue
+            if not mon_item:
+                continue
+            if mon_item.get("noise-floor") is not None:
+                vap.noise_dbm = _parse_int(str(mon_item["noise-floor"]).replace("dBm", "").strip(), -95)
+            ccq = mon_item.get("overall-tx-ccq") or mon_item.get("tx-ccq")
+            if ccq is not None:
+                vap.satisfaction = max(0, min(100, _parse_int(str(ccq).replace("%", "").strip())))
+            cu = mon_item.get("channel-utilization") or mon_item.get("utilization")
+            if cu is not None:
+                vap.cu_total = max(0, min(100, _parse_int(str(cu).replace("%", "").strip())))
+            if mon_item.get("tx-retries") is not None:
+                vap.tx_retries = _parse_int(mon_item["tx-retries"])
+
+    @staticmethod
+    def _build_vpn_tunnels(
+        wg_ifaces: list[dict[str, Any]],
+        wg_peers: list[dict[str, Any]],
+        ipsec_peers: list[dict[str, Any]],
+        ip_by_iface: dict[str, tuple[str, str]],
+    ) -> list[VpnTunnelInfo]:
+        tunnels: list[VpnTunnelInfo] = []
+        peers_by_wg: dict[str, list[dict[str, Any]]] = {}
+        for p in wg_peers:
+            if isinstance(p, dict) and p.get("interface"):
+                peers_by_wg.setdefault(str(p["interface"]), []).append(p)
+        for wg in wg_ifaces:
+            if not isinstance(wg, dict) or _parse_bool(wg.get("disabled")):
+                continue
+            name = str(wg.get("name") or "wireguard")
+            peers = peers_by_wg.get(name, [])
+            rx_total = sum(_parse_int(p.get("rx")) for p in peers)
+            tx_total = sum(_parse_int(p.get("tx")) for p in peers)
+            tunnels.append(
+                VpnTunnelInfo(
+                    name=name,
+                    vpn_type="wireguard",
+                    up=_parse_bool(wg.get("running", True)),
+                    local_ip=ip_by_iface.get(name, ("", ""))[0],
+                    rx_bytes=rx_total,
+                    tx_bytes=tx_total,
+                    peers_online=len(peers),
+                )
+            )
+        for idx, ipsec in enumerate(ipsec_peers, start=1):
+            if not isinstance(ipsec, dict):
+                continue
+            tunnels.append(
+                VpnTunnelInfo(
+                    name=str(ipsec.get("id") or f"IPsec-{idx}"),
+                    vpn_type="ipsec",
+                    up=str(ipsec.get("state") or "established").lower() == "established",
+                    remote_host=str(ipsec.get("remote-address") or ""),
+                    local_ip=str(ipsec.get("local-address") or ""),
+                    rx_bytes=_parse_int(ipsec.get("rx-bytes")),
+                    tx_bytes=_parse_int(ipsec.get("tx-bytes")),
+                    peers_online=1,
+                )
+            )
+        return tunnels
+
     # ------------------------------------------------------------------
     # Actions
     # ------------------------------------------------------------------
@@ -801,6 +903,54 @@ class MikrotikAdapter(VendorAdapter):
         resp.raise_for_status()
         logger.info("Set MikroTik %s port %s enabled=%s", device.name, if_name, enabled)
         return True
+
+    async def set_port_vlan(
+        self,
+        device: DeviceSnapshot,
+        port_idx: int,
+        *,
+        pvid: int | None,
+        tagged_vlans: list[int] | None = None,
+    ) -> bool:
+        if_name = getattr(self, "_port_name_by_idx", {}).get(port_idx) or next(
+            (p.name for p in device.ports if p.port_idx == port_idx), None
+        )
+        if not if_name:
+            return False
+        updated = False
+        if pvid is not None:
+            bp_list = await self._try_get("/rest/interface/bridge/port") or []
+            for bp in bp_list if isinstance(bp_list, list) else []:
+                if isinstance(bp, dict) and bp.get("interface") == if_name and bp.get(".id"):
+                    resp = await self._http.patch(
+                        f"/rest/interface/bridge/port/{bp['.id']}",
+                        json={"pvid": str(pvid)},
+                    )
+                    resp.raise_for_status()
+                    updated = True
+                    break
+        if tagged_vlans is not None:
+            bv_list = await self._try_get("/rest/interface/bridge/vlan") or []
+            for vid in tagged_vlans:
+                match = next(
+                    (
+                        bv for bv in (bv_list if isinstance(bv_list, list) else [])
+                        if isinstance(bv, dict) and str(vid) in str(bv.get("vlan-ids") or "").split(",")
+                    ),
+                    None,
+                )
+                if match and match.get(".id"):
+                    existing_tagged = [x.strip() for x in str(match.get("tagged") or "").split(",") if x.strip()]
+                    if if_name not in existing_tagged:
+                        existing_tagged.append(if_name)
+                        resp = await self._http.patch(
+                            f"/rest/interface/bridge/vlan/{match['.id']}",
+                            json={"tagged": ",".join(existing_tagged)},
+                        )
+                        resp.raise_for_status()
+                        updated = True
+        logger.info("Updated MikroTik %s port %s VLAN (pvid=%s, tagged=%s, ok=%s)", device.name, if_name, pvid, tagged_vlans, updated)
+        return updated
 
     async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
         if not enabled:

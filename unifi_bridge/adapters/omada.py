@@ -505,6 +505,8 @@ class OmadaAdapter(VendorAdapter):
                     tx_bytes=_parse_int(p.get("tx") or p.get("txBytes")),
                     rx_packets=_parse_int(p.get("rxPkt") or p.get("rxPackets")),
                     tx_packets=_parse_int(p.get("txPkt") or p.get("txPackets")),
+                    rx_broadcast=_parse_int(p.get("rxBroadcast") or p.get("rxBcast")),
+                    rx_multicast=_parse_int(p.get("rxMulticast") or p.get("rxMcast")),
                     poe_capable=poe_capable,
                     poe_enable=poe_enable,
                     poe_power_w=poe_power,
@@ -732,6 +734,41 @@ class OmadaAdapter(VendorAdapter):
             name=port_name,
             poe_enable=poe_en,
             disable=not enabled,
+        )
+        return True
+
+    async def set_port_vlan(
+        self,
+        device: DeviceSnapshot,
+        port_idx: int,
+        *,
+        pvid: int | None,
+        tagged_vlans: list[int] | None = None,
+    ) -> bool:
+        """Resolve matching Omada LAN port profile for PVID and apply it to the switch port."""
+        if pvid is None:
+            return False
+        prefix = self._site_prefix()
+        profiles_raw = await self._api_get(f"{prefix}/setting/lan/profileSummary", params={"page": 1, "pageSize": 100})
+        rows = profiles_raw.get("data", []) if isinstance(profiles_raw, dict) else (profiles_raw if isinstance(profiles_raw, list) else [])
+        matched_id: str | None = None
+        for prof in rows:
+            if not isinstance(prof, dict):
+                continue
+            if _parse_int(prof.get("nativeNetworkVlan") or prof.get("vlan") or prof.get("pvid")) == pvid:
+                matched_id = str(prof.get("id") or prof.get("profileId") or "")
+                if matched_id:
+                    break
+        if not matched_id:
+            logger.warning("No Omada LAN port profile found for PVID %d on %s", pvid, device.name)
+            return False
+        port = next((p for p in device.ports if p.port_idx == port_idx), None)
+        await self.apply_switch_port_config(
+            device.mac,
+            port_idx,
+            name=port.name if port else f"Port {port_idx}",
+            poe_enable=port.poe_enable if port else False,
+            profile_id=matched_id,
         )
         return True
 

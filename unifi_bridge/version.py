@@ -474,6 +474,21 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Paket C: Bidirektionales Port Enable/Disable & PoE-Override aus UniFi system_cfg / Befehlen sowie Client-Bandbreitenlimits (MikroTik Simple Queues & Omada Client Rate-Limits).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=28,
+        fix=0,
+        build=34,
+        date="2026-12-30",
+        kind="milestone",
+        title="100 % Live-Backend-Komplettierung: VPN-Tunnel, Speedtest, OPNsense Temp/Shaper, MikroTik RF/VLAN & Bidirektionaler Exporter",
+        changes=(
+            "OPNsense: System-Temperatursensoren (/api/diagnostics/system/systemTemperature), WireGuard/IPsec/OpenVPN Tunnel-Status & Traffic (vpn_table), Speedtest-Historie & Live-Trigger (speedtest-status / os-speedtest-community) sowie Traffic-Shaper Client-Limits.",
+            "MikroTik & Omada: Port-Broadcast/Multicast-Zähler, MikroTik WiFi RF-Monitor (noise-floor, CCQ, channel-utilization), MikroTik WireGuard/IPsec VPN-Tunnel und natives VLAN-Switching (set_port_vlan) aus UniFi system_cfg.",
+            "FRITZ!Box: Vollständige DSL/WAN-Leitungstelemetrie (Sync-Rate, SNR-Margin, Dämpfung, CRC/FEC-Fehler via WANDSLInterfaceConfig:1).",
+            "Bidirektionaler Config-Exporter (exporter.py + POST /api/export/preview & /api/export/apply): Synchronisiert UniFi VLANs & WLANs live auf OPNsense, MikroTik RouterOS und TP-Link Omada.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

@@ -18,6 +18,7 @@ from unifi_bridge.adapters.base import (
     DeviceRole,
     DeviceSnapshot,
     InterfaceInfo,
+    LineTelemetry,
     StationInfo,
     SystemStats,
     UpdateStatus,
@@ -473,12 +474,41 @@ class FritzboxAdapter(VendorAdapter):
             "urn:dslforum-org:service:WANIPConnection:1",
             "GetStatusInfo",
         ) or {}
+        dsl_info = await self._try_soap_call(
+            "/upnp/control/wandslifconfig1",
+            "urn:dslforum-org:service:WANDSLInterfaceConfig:1",
+            "GetInfo",
+        ) or {}
         dsl_stats = await self._try_soap_call(
             "/upnp/control/wandslifconfig1",
             "urn:dslforum-org:service:WANDSLInterfaceConfig:1",
             "GetStatisticsTotal",
         ) or {}
         wan_crc_errors = _parse_int(dsl_stats.get("NewCRCErrors"))
+        wan_fec_errors = _parse_int(dsl_stats.get("NewFECErrors"))
+        down_bps = _parse_int(wan_link.get("NewLayer1DownstreamMaxBitRate"))
+        up_bps = _parse_int(wan_link.get("NewLayer1UpstreamMaxBitRate"))
+        access_type = str(wan_link.get("NewWANAccessType") or (profile.connection_type if profile else "")).strip()
+        line_telemetry: LineTelemetry | None = None
+        if dsl_info or dsl_stats or access_type:
+            def _opt_db(raw_val: Any) -> float | None:
+                if raw_val is None or str(raw_val).strip() == "":
+                    return None
+                v = _parse_int(raw_val)
+                # TR-064 reports SNR/attenuation in 0.1 dB units when > 100
+                return round(v / 10.0, 1) if v > 100 else float(v)
+
+            line_telemetry = LineTelemetry(
+                access_type=access_type or "WAN",
+                down_sync_kbps=_parse_int(dsl_info.get("NewDownstreamCurrRate")) or (down_bps // 1000),
+                up_sync_kbps=_parse_int(dsl_info.get("NewUpstreamCurrRate")) or (up_bps // 1000),
+                snr_down_db=_opt_db(dsl_info.get("NewDownstreamNoiseMargin")),
+                snr_up_db=_opt_db(dsl_info.get("NewUpstreamNoiseMargin")),
+                attenuation_down_db=_opt_db(dsl_info.get("NewDownstreamAttenuation")),
+                crc_errors=wan_crc_errors,
+                fec_errors=wan_fec_errors,
+                modulation=str(dsl_info.get("NewModulationType") or ""),
+            )
 
         rx_bytes = _parse_int(wan_rx_res.get("NewTotalBytesReceived"))
         tx_bytes = _parse_int(wan_tx_res.get("NewTotalBytesSent"))
@@ -668,6 +698,7 @@ class FritzboxAdapter(VendorAdapter):
                 interfaces=interfaces,
                 vaps=vaps,
                 arp_table=arp_table,
+                line_telemetry=line_telemetry,
             )
         ]
 

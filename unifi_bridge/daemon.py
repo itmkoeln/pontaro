@@ -464,6 +464,18 @@ class BridgeDaemon:
                 )
             return
 
+        if cmd.cmd_type == "speedtest":
+            res = await adapter.run_speedtest(snapshot)
+            if res is not None:
+                snapshot.speedtest = res
+                await self._log_db_event(
+                    "speedtest",
+                    f"Speedtest auf {snapshot.name}: {res.download_mbps:.1f} / {res.upload_mbps:.1f} Mbps ({res.latency_ms:.1f} ms)",
+                    vendor=snapshot.vendor,
+                    device_mac=snapshot.mac,
+                )
+            return
+
         logger.info("Unhandled UniFi controller command '%s' for %s", cmd.cmd_type, snapshot.mac)
 
     async def _apply_unifi_port_overrides(
@@ -472,7 +484,7 @@ class BridgeDaemon:
         snapshot: DeviceSnapshot,
         adapter: VendorAdapter,
     ) -> None:
-        """Parse UniFi switch.port.<idx>.status / .poe lines from system_cfg and push real changes."""
+        """Parse UniFi switch.port.<idx>.status / .poe / .pvid lines from system_cfg and push real changes."""
         if not isinstance(system_cfg, str) or not snapshot.ports:
             return
         port_by_idx = {p.port_idx: p for p in snapshot.ports}
@@ -493,6 +505,14 @@ class BridgeDaemon:
                 port = port_by_idx.get(idx)
                 if port is not None and port.poe_capable and port.poe_enable != want_poe:
                     await adapter.set_port_poe(snapshot, idx, want_poe)
+                continue
+            m_vlan = re.match(r"^switch\.(?:port|vlan)\.(\d+)\.(?:pvid|native_vlan)=(\d+)$", line)
+            if m_vlan:
+                idx = int(m_vlan.group(1))
+                want_vid = int(m_vlan.group(2))
+                port = port_by_idx.get(idx)
+                if port is not None and port.pvid != want_vid:
+                    await adapter.set_port_vlan(snapshot, idx, pvid=want_vid)
 
     def get_status(self) -> dict[str, Any]:
         states = self.state_store.all_states()

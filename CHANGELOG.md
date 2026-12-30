@@ -8,6 +8,13 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.28.0 (Build 34) — 2026-12-30 · *Milestone*
+**100 % Live-Backend-Komplettierung: VPN-Tunnel, Speedtest, OPNsense Temp/Shaper, MikroTik RF/VLAN & Bidirektionaler Exporter**
+- **OPNsense:** Live-Temperatursensoren (`/api/diagnostics/system/systemTemperature`), WireGuard/IPsec/OpenVPN Tunnel-Status & Durchsatz (`vpn_table` + `network_table`), Speedtest-Historie & Live-Trigger (`speedtest-status` / `cmd: speedtest`) sowie Traffic-Shaper Client-Bandbreitenlimits.
+- **MikroTik & Omada:** Port-Broadcast/Multicast-Zähler, MikroTik WiFi RF-Monitor (`noise-floor`, `tx-ccq`, `channel-utilization`), MikroTik WireGuard/IPsec VPN-Tunnel sowie echter VLAN-Wechsel (`set_port_vlan`) direkt aus UniFi `system_cfg`.
+- **FRITZ!Box:** Vollständige Leitungs-Telemetrie (`LineTelemetry`: Sync-Rate, SNR-Margin, Dämpfung, CRC-/FEC-Fehler, Modulation über TR-064 `WANDSLInterfaceConfig:1`).
+- **Bidirektionaler Config-Sync (`exporter.py`):** Neue Endpunkte `POST /api/export/preview` und `POST /api/export/apply` zum Ausrollen von UniFi-VLANs & -WLANs auf OPNsense, MikroTik RouterOS und TP-Link Omada.
+
 ## 1.27.0 (Build 33) — 2026-12-30 · *Milestone*
 **Paket A+B+C: Port-/AP-Graphen, Hardware-Health, PoE Power-Cycle, Locate, FRITZ!Box Block & Rate-Limits**
 - **Paket A (Graphen & Health):** Switch-Port Live-Traffic-Raten (`rx_bytes-r`/`tx_bytes-r`/`rx_packets-r`), Omada AP-Airtime & WiFi-Experience (`cu_total`, `cu_self_rx/tx`, `tx_retries`, `satisfaction`), MikroTik Lüfter/Watt/Temp-Sensoren (`fan_level`, `temps`, `total_used_power`) und FRITZ!Box DSL-CRC-Fehler.

@@ -206,6 +206,46 @@ class UplinkInfo:
 
 
 @dataclass
+class VpnTunnelInfo:
+    """Real active VPN tunnel telemetry (WireGuard, IPsec, OpenVPN)."""
+
+    name: str
+    vpn_type: str  # "wireguard" | "ipsec" | "openvpn"
+    up: bool = True
+    remote_host: str = ""
+    local_ip: str = ""
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    peers_online: int = 0
+
+
+@dataclass
+class SpeedtestResult:
+    """Real WAN speedtest measurement for UniFi Dashboard Speedtest History."""
+
+    download_mbps: float
+    upload_mbps: float
+    latency_ms: float
+    rundate: int  # Unix timestamp
+    server: str = ""
+
+
+@dataclass
+class LineTelemetry:
+    """Real physical WAN line metrics (FRITZ!Box DSL/Fiber/Cable/5G/LTE)."""
+
+    access_type: str = ""  # "DSL" | "Fiber" | "Cable" | "5G" | "LTE"
+    down_sync_kbps: int = 0
+    up_sync_kbps: int = 0
+    snr_down_db: float | None = None
+    snr_up_db: float | None = None
+    attenuation_down_db: float | None = None
+    crc_errors: int = 0
+    fec_errors: int = 0
+    modulation: str = ""
+
+
+@dataclass
 class DeviceSnapshot:
     vendor: str  # "opnsense" | "omada" | "mikrotik" | "fritzbox"
     device_id: str  # Stable vendor-internal ID
@@ -228,6 +268,9 @@ class DeviceSnapshot:
     uplink: UplinkInfo | None = None
     gateway_health: GatewayHealth | None = None
     gateway_health_wan2: GatewayHealth | None = None
+    vpn_tunnels: list[VpnTunnelInfo] = field(default_factory=list)
+    speedtest: SpeedtestResult | None = None
+    line_telemetry: LineTelemetry | None = None
     update_status: UpdateStatus | None = None
     locating: bool = False
 
@@ -272,6 +315,21 @@ class VendorAdapter(ABC):
     async def set_port_enabled(self, device: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
         """Administratively enable or disable a switch port if supported."""
         return False
+
+    async def set_port_vlan(
+        self,
+        device: DeviceSnapshot,
+        port_idx: int,
+        *,
+        pvid: int | None,
+        tagged_vlans: list[int] | None = None,
+    ) -> bool:
+        """Change native PVID / tagged VLANs on a switch port if supported."""
+        return False
+
+    async def run_speedtest(self, device: DeviceSnapshot) -> SpeedtestResult | None:
+        """Trigger a real WAN speedtest on the device if supported."""
+        return None
 
     async def set_locate(self, device: DeviceSnapshot, enabled: bool) -> bool:
         """Blink device status LED / locate beacon if supported."""
