@@ -2829,6 +2829,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
     }
 
     async function saveFullConfig() {
+      if (!currentConfig) {
+        showToast("Konfiguration lädt noch — bitte kurz warten", "err");
+        return;
+      }
       const opn = buildOpnsensePayload();
       const pfs = buildPfsensePayload();
       const om = buildOmadaPayload();
@@ -3545,15 +3549,15 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       document.querySelector('.nav-btn[data-tab="devices"]').click();
     }
 
-    // Init
+    // Init: load profiles first so FRITZ!Box / Switch model dropdowns render completely on first load
     (async () => {
+      await fetchOmadaProfiles();
       await fetchConfig();
       await fetchStatus();
       await fetchClients();
       await fetchTopology();
       await fetchEvents();
       await fetchChangelog();
-      await fetchOmadaProfiles();
       setInterval(() => { if (autoRefreshEnabled) { fetchStatus(); fetchClients(); fetchTopology(); } }, 5000);
       setInterval(() => { if (autoRefreshEnabled) fetchEvents(); }, 10000);
     })();

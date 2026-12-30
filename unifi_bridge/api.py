@@ -122,11 +122,12 @@ def _restore_redacted_secrets(incoming: dict[str, Any], existing: dict[str, Any]
             str(x.get("url") or "").rstrip("/"): x for x in ext_items if isinstance(x, dict)
         }
         for idx, item in enumerate(merged.get(list_key) or []):
-            if isinstance(item, dict) and item.get("password") == REDACTED_SENTINEL:
+            if isinstance(item, dict) and item.get("password") in (REDACTED_SENTINEL, "", None):
                 match = ext_by_url.get(str(item.get("url") or "").rstrip("/"))
                 if match is None and idx < len(ext_items) and isinstance(ext_items[idx], dict):
                     match = ext_items[idx]
-                item["password"] = match.get("password", "") if match else ""
+                if match and match.get("password"):
+                    item["password"] = match.get("password", "")
 
     return merged
 

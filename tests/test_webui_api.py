@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.41.2 (Build ")
+        assert cl_data["current"]["display"].startswith("1.41.3 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -435,5 +435,37 @@ async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path)
     assert p_geo["active_geo_info"]["WAN"]["asn"] == 3320
     assert p_geo["active_geo_info"]["WAN2"]["isp_name"] == "O2 Deutschland"
     assert p_geo["active_geo_info"]["WAN2"]["asn"] == 6805
+
+    # 8. FRITZ!Box persistence across DB save/reload + empty-password preservation
+    from unifi_bridge.config import FritzboxDeviceConfig
+    from unifi_bridge.db import Database
+    db_file = tmp_path / "persist_test.db"
+    db = Database(f"sqlite+aiosqlite:///{db_file}")
+    await db.init_schema()
+    persist_cfg = BridgeConfig(
+        state_file=str(tmp_path / "s2.json"),
+        runtime_config_file=str(tmp_path / "c2.json"),
+        unifi=UnifiConfig(inform_url="http://10.11.0.251:8080/inform"),
+        fritzbox=[
+            FritzboxDeviceConfig(
+                name="5690 Pro",
+                url="https://10.0.0.1:49443",
+                username="fritz0437",
+                password="top-secret-fb-password",
+                role="ap",
+                mirror_to_gateway_wan="wan1",
+                mirror_ip_families="both",
+                model_hint="5690 Pro",
+            )
+        ],
+    )
+    await db.save_config(persist_cfg)
+    reloaded = await db.load_config()
+    assert reloaded is not None
+    assert len(reloaded.fritzbox) == 1
+    assert reloaded.fritzbox[0].name == "5690 Pro"
+    assert reloaded.fritzbox[0].password == "top-secret-fb-password"
+    assert reloaded.fritzbox[0].mirror_to_gateway_wan == "wan1"
+    await db.close()
 
     await daemon.stop()

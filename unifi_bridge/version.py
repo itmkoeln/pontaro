@@ -1016,6 +1016,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Setzt für FRITZ!Boxen im Switch-Modus jetzt sauber US8P60 statt des Gateway-Modells.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=3,
+        build=75,
+        date="2026-12-30",
+        kind="fix",
+        title="FRITZ!Box & MikroTik Persistenz-Härtung (Passwort-Schutz bei leerem Feld, Profile-Ladereihenfolge & Save-Guard)",
+        changes=(
+            "Schützt gespeicherte FRITZ!Box- & MikroTik-Passwörter beim Speichern auch gegen leere Felder durch Browser-Autofill.",
+            "Lädt Modell-Profile vor fetchConfig(), damit alle 25 FRITZ!Box-Profile direkt beim ersten Öffnen korrekt selektiert sind, und verhindert vorzeitiges Speichern bevor currentConfig geladen ist.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

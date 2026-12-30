@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.3 (Build 75) — 2026-12-30 · *Fix*
+**FRITZ!Box & MikroTik Persistenz-Härtung (`preserve_on_empty`, Profile-Ladereihenfolge & Save-Guard)**
+- Schützt gespeicherte FRITZ!Box- & MikroTik-Passwörter in `api.py` auch bei leeren Feldern (Browser-Autofill).
+- Lädt Modell-Profile vor `fetchConfig()` (alle 25 FRITZ!Box-Profile sofort im Dropdown verfügbar) und blockiert `saveFullConfig()`, solange `currentConfig` noch nicht geladen ist.
+
 ## 1.41.2 (Build 74) — 2026-12-30 · *Fix*
 **Interne UniFi-Inform-Model-Codes (`U7PRO`/`UAL6`/`UAP6MP`/`U7PG2`/`US24P250`) statt Marketing-Namen**
 - Übersetzt Marketing-Namen mit Bindestrich (`U7-Pro`, `U6-Lite`, `U6-Pro`, `UAP-AC-PRO`, `USW-Pro-24-PoE` etc.) in `payload.py` automatisch in die echten internen UniFi-Inform-Codes, damit FRITZ!Box-, Omada- und MikroTik-APs/Switches nicht mehr mit `HTTP 404` von UniFi Network 11.2 abgelehnt werden.
