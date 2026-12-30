@@ -520,6 +520,12 @@
       font-size: 12.5px; color: #cbd5e1; line-height: 1.55;
     }
     details.comp-assist ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+    .unifi-lang-select {
+      background: #1a1c22; color: var(--text); border: 1px solid #2b2e37;
+      border-radius: 5px; padding: 3px 6px; font-size: 11px; font-weight: 600;
+      cursor: pointer; outline: none;
+    }
+    .unifi-lang-select:focus { border-color: var(--primary); }
     @media (max-width: 920px) { .wiz-grid { grid-template-columns: 1fr; } }
 
     @media (max-width: 960px) {
@@ -549,7 +555,14 @@
       <span class="unifi-top-badge" id="sidebar-inform-url">—</span>
       <span class="unifi-top-badge" id="sidebar-db-status">DB: —</span>
       <span class="unifi-top-badge" id="sidebar-security">Security: —</span>
-      <span class="unifi-top-badge" id="sidebar-version">v1.33.0</span>
+      <select id="lang-switcher" class="unifi-lang-select" aria-label="Language" title="Sprache / Language" onchange="window.PontaroI18n && window.PontaroI18n.setLang(this.value)">
+        <option value="de">DE</option>
+        <option value="en">EN</option>
+        <option value="es">ES</option>
+        <option value="fr">FR</option>
+        <option value="it">IT</option>
+      </select>
+      <span class="unifi-top-badge" id="sidebar-version">v1.36.0</span>
     </div>
   </header>
 
@@ -3387,5 +3400,6 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
       setInterval(() => { if (autoRefreshEnabled) fetchEvents(); }, 10000);
     })();
   </script>
+  <script src="/i18n.js"></script>
 </body>
 </html>

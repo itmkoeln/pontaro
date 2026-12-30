@@ -91,7 +91,15 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.35.1 (Build ")
+        assert cl_data["current"]["display"].startswith("1.36.0 (Build ")
+
+        # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
+        i18n_resp = await client.get("/i18n.js")
+        assert i18n_resp.status == 200
+        i18n_js = await i18n_resp.text()
+        assert "PontaroI18n" in i18n_js
+        for code in ('"de"', '"en"', '"es"', '"fr"', '"it"'):
+            assert code in i18n_js
 
         fb_prof_resp = await client.get("/api/fritzbox/profiles")
         assert fb_prof_resp.status == 200

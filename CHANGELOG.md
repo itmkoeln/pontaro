@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.36.0 (Build 44) — 2026-12-30 · *Milestone*
+**Mehrsprachige WebUI & Dokumentation in 5 Sprachen (DE, EN, ES, FR, IT)**
+- **WebUI i18n-Engine (`/i18n.js`):** Neuer Live-Sprachumschalter (`DE | EN | ES | FR | IT`) in der Topbar mit automatischer Browser-Spracherkennung, verlustfreiem Live-Wechsel ohne Reload und `localStorage`-Persistenz.
+- **5-sprachige README-Dokumentation:** Aktualisierte `README.md` (Deutsch) sowie vollständige Übersetzungen in `README.en.md` (Englisch), `README.es.md` (Spanisch), `README.fr.md` (Französisch) und `README.it.md` (Italienisch) inkl. Sprach-Navigationsleiste.
+- **Packaging:** `web/*.js` in `pyproject.toml` aufgenommen.
+
 ## 1.35.1 (Build 43) — 2026-12-30 · *Fix*
 **Production-Stability-Patch & Nginx Proxy Manager Portainer-Stack**
 - **API-Error-Handling gehärtet:** Alle 11 Aktions-Endpunkte (`locate`, `speedtest`, `rf-scan`, `ports/toggle`, `ports/power-cycle`, `reboot`, `clients/kick|block|rate-limit`, `omada/ports/validate`, `mikrotik/ports/apply`) liefern bei ungültigen Eingaben oder temporären Gerätefehlern sauberes JSON `400`/`502` statt unbehandelter `500`-Tracebacks.

@@ -190,6 +190,16 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             charset="utf-8",
         )
 
+    async def handle_i18n_js(_request: web.Request) -> web.Response:
+        js_file = _WEB_DIR / "i18n.js"
+        if not js_file.exists():
+            return web.Response(text="// i18n asset missing", status=404, content_type="application/javascript")
+        return web.Response(
+            text=js_file.read_text(encoding="utf-8"),
+            content_type="application/javascript",
+            charset="utf-8",
+        )
+
     async def handle_health(_request: web.Request) -> web.Response:
         status = daemon.get_status()
         db_ok = True
@@ -915,6 +925,7 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         return web.json_response({"status": "restored", "restored_states": restored_states})
 
     app.router.add_get("/", handle_index)
+    app.router.add_get("/i18n.js", handle_i18n_js)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/metrics", handle_prometheus_metrics)
     app.router.add_get("/status", handle_status)

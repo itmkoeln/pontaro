@@ -612,6 +612,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Neuer gehärteter Portainer-Stack portainer-stack-npm.yml für den Betrieb hinter Nginx Proxy Manager (ohne offenen Host-Port 8090, isoliertes DB-Netz, Log-Rotation).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=36,
+        fix=0,
+        build=44,
+        date="2026-12-30",
+        kind="milestone",
+        title="Mehrsprachige WebUI & Dokumentation in 5 Sprachen (DE, EN, ES, FR, IT)",
+        changes=(
+            "Neue Zero-Dependency WebUI-i18n-Engine (unifi_bridge/web/i18n.js, Endpunkt /i18n.js) mit Live-Sprachumschalter (DE / EN / ES / FR / IT) in der Topbar, Browser-Spracherkennung und localStorage-Persistenz.",
+            "Vollständige, aktuelle Dokumentation in 5 Sprachen: README.md (DE), README.en.md (EN), README.es.md (ES), README.fr.md (FR) und README.it.md (IT) inkl. Sprachwechsler.",
+            "pyproject.toml package-data um web/*.js erweitert, sodass i18n.js in allen Docker- und Wheel-Builds enthalten ist.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
