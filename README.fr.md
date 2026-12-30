@@ -4,6 +4,9 @@
 
 *(Espéranto : **Pontaro** = réseau de ponts)*
 
+> [!NOTE]
+> **État des tests sur matériel réel :** À ce jour, ce projet a été testé activement sur matériel réel uniquement avec **OPNsense**, **AVM FRITZ!Box 5690 Pro** et **AVM FRITZ!Box 6850 5G** (avec UniFi Network). Les adaptateurs pour pfSense, TP-Link Omada SDN, MikroTik RouterOS ainsi que les autres modèles FRITZ!Box sont implémentés selon leurs API officielles, mais n'ont pas encore été largement vérifiés sur du matériel physique — vos retours et issues sont les bienvenus !
+
 **Démon Proxy UniFi Inform** prêt pour la production sous Docker et Portainer, qui connecte votre infrastructure réseau hétérogène via de véritables API constructeurs (sans stubs, sans mocks, sans simulations) directement dans votre **UniFi Network Controller** comme équipements adoptables :
 
 - **OPNsense** (Passerelle / Pare-feu) → apparaît comme passerelle UniFi (`UXGPRO` / `UGW3`) avec Dual-WAN (`wan`/`opt1`), 10G VMXNET3, IPv6, graphiques de trafic en temps réel, latence/perte de paquets, tunnels VPN (WireGuard/IPsec/OpenVPN), redirections de ports/NAT, speedtest, température système, baux ARP/DHCP, redémarrage, traffic shaping et blocage de clients par alias pare-feu.

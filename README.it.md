@@ -4,6 +4,9 @@
 
 *(Esperanto: **Pontaro** = rete di ponti)*
 
+> [!NOTE]
+> **Stato dei test su hardware reale:** Finora questo progetto è stato testato attivamente su hardware reale esclusivamente con **OPNsense**, **AVM FRITZ!Box 5690 Pro** e **AVM FRITZ!Box 6850 5G** (con UniFi Network). Gli adattatori per pfSense, TP-Link Omada SDN, MikroTik RouterOS e altri modelli FRITZ!Box sono implementati rispetto alle rispettive API ufficiali, ma non sono ancora stati verificati estensivamente su hardware fisico — feedback e segnalazioni sono benvenuti!
+
 **Demone Proxy UniFi Inform** pronto per la produzione con Docker e Portainer, che collega infrastrutture di rete eterogenee tramite vere API dei produttori (senza stub, mock o simulazioni) direttamente nel tuo **UniFi Network Controller** come dispositivi adottabili:
 
 - **OPNsense** (Gateway / Firewall) → appare come gateway UniFi (`UXGPRO` / `UGW3`) con Dual-WAN (`wan`/`opt1`), 10G VMXNET3, IPv6, grafici di traffico in tempo reale, latenza/perdita pacchetti, tunnel VPN (WireGuard/IPsec/OpenVPN), port forwarding/NAT, speedtest, temperatura di sistema, lease ARP/DHCP, riavvio, traffic shaping e blocco client tramite alias firewall.

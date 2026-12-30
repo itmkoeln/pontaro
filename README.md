@@ -4,6 +4,9 @@
 
 *(Esperanto: **Pontaro** = Brückenverbund)*
 
+> [!NOTE]
+> **Hardware-Teststatus:** Dieses Projekt wurde bislang aktiv gegen reale Hardware ausschließlich mit **OPNsense**, **AVM FRITZ!Box 5690 Pro** und **AVM FRITZ!Box 6850 5G** (an UniFi Network) getestet. Die Adapter für pfSense, TP-Link Omada SDN, MikroTik RouterOS sowie weitere FRITZ!Box-Modelle sind vollständig gegen die jeweiligen Hersteller-APIs implementiert, aber noch nicht umfassend auf realer Hardware verifiziert — Feedback und Issues sind willkommen!
+
 Produktiv nutzbarer **UniFi-Inform-Proxy-Daemon** für Docker & Portainer, der heterogene Netzwerkinfrastruktur über echte Hersteller-APIs (ohne Stubs, Mockups oder Simulationen) anbindet und direkt als adoptierbare Geräte im **UniFi Network Controller** erscheinen lässt:
 
 - **OPNsense** (Gateway / Firewall) → erscheint als UniFi Gateway (`UXGPRO` / `UGW3`) inkl. Dual-WAN (`wan`/`opt1`), 10G VMXNET3, IPv6, Live-Traffic-Graphen, Latenz/Packet-Loss, VPN-Tunnel (WireGuard/IPsec/OpenVPN), Port-Forwards/NAT, Speedtest, System-Temperatur, ARP/DHCP-Leases, Reboot, Traffic-Shaper und Firewall-Alias-Blocking.
