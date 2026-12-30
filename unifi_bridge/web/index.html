@@ -2564,7 +2564,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
     }
 
     function collectMikrotikFromDOM() {
-      return Array.from(document.querySelectorAll(".mt-card")).map((card) => {
+      return Array.from(document.querySelectorAll("#mikrotik-list .mt-card")).map((card) => {
         const obj = {
           name: card.querySelector(".mt-name").value.trim() || "MikroTik",
           url: card.querySelector(".mt-url").value.trim(),
@@ -2697,7 +2697,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
     }
 
     function collectFritzboxFromDOM() {
-      return Array.from(document.querySelectorAll(".fb-card")).map((card) => {
+      return Array.from(document.querySelectorAll("#fritzbox-list .fb-card")).map((card) => {
         const obj = {
           name: card.querySelector(".fb-name").value.trim() || "FRITZ!Box",
           url: card.querySelector(".fb-url").value.trim(),
@@ -2833,6 +2833,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
         showToast("Konfiguration lädt noch — bitte kurz warten", "err");
         return;
       }
+      try {
       const opn = buildOpnsensePayload();
       const pfs = buildPfsensePayload();
       const om = buildOmadaPayload();
@@ -2880,7 +2881,6 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
         fritzbox: fb,
       };
 
-      try {
         const res = await fetch("/api/config", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

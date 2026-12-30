@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.5 (Build 77) — 2026-12-30 · *Fix*
+**KRITISCH: FRITZ!Box Speichern & Persistenz gefixt (`collectMikrotikFromDOM` Selector-Kollision mit `.mt-card.fb-card`)**
+- Scopet `collectMikrotikFromDOM()` auf `#mikrotik-list .mt-card` und `collectFritzboxFromDOM()` auf `#fritzbox-list .fb-card` — behebt den stillen `TypeError` in `saveFullConfig()`, der bisher verhinderte, dass FRITZ!Boxen gespeichert, persistiert und als Adapter gestartet wurden!
+- Umschließt das gesamte `saveFullConfig()` mit `try/catch`, damit Fehler beim Speichern immer als roter Toast sichtbar sind.
+
 ## 1.41.4 (Build 76) — 2026-12-30 · *Fix*
 **UniFi `www`-Subsystem Online-Status (`speedtest-status` aus echter `dpinger`-Latenz) & `system-stats` Dict (CPU/RAM)**
 - Sendet `speedtest-status` (`status_ping: 2`, `status_summary: 2`) mit echter `dpinger`-Latenz auch ohne Speedtest-Lauf, damit UniFis `www`-Subsystem von `error` auf `ok` (Online) springt.

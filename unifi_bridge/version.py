@@ -1043,6 +1043,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Ergänzt `ethernet_table`, `uplink`, `internet: true`, `country_code` und Fallback-`radio_table` in `_attach_ap_fields`, damit FRITZ!Boxen im AP-Modus (auch bei 0 aktiven WLANs) zuverlässig als Access Points in UniFi Network 11.2 erscheinen.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=5,
+        build=77,
+        date="2026-12-30",
+        kind="fix",
+        title="KRITISCH: FRITZ!Box Speichern gefixt (`collectMikrotikFromDOM` traf `.mt-card.fb-card` und ließ `saveFullConfig()` still abbrechen!)",
+        changes=(
+            "Scopet `collectMikrotikFromDOM()` auf `#mikrotik-list .mt-card` und `collectFritzboxFromDOM()` auf `#fritzbox-list .fb-card`, sodass konfigurierte FRITZ!Boxen endlich sauber gespeichert, in PostgreSQL persistiert, als Adapter gestartet und nach UniFi gepusht werden!",
+            "Umschließt das gesamte `saveFullConfig()` mit `try/catch`, damit JS-Fehler beim Speichern nie wieder lautlos verschluckt werden.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
