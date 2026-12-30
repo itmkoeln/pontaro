@@ -383,8 +383,6 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                 }
             )
         payload["port_table"] = gw_ports
-        payload["if_table"] = uxg_if_table
-        payload["ethernet_table"] = uxg_eth_table
 
     # Build network_table: LAN interfaces first, followed by WAN1/WAN2 (for UniFi 11.2 Internet Activity)
     def _cidr_addr(ip_str: str, mask_str: str) -> str:

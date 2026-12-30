@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.10 (Build 62) — 2026-12-30 · *Fix*
+**Stellt volle 4-Port `UXGPRO` `port_table` in UniFi 11.2 wieder her**
+- Entfernt das Überschreiben von `if_table` und `ethernet_table` beim `UXGPRO` (Regression seit `v1.39.3`), sodass UniFi 11.2 wieder alle 4 Ports inkl. Live-Tx/Rx-Zählern und den gesetzten 🌐-WAN-Ports (`Port 3 = WAN1`, `Port 4 = WAN2`) anzeigt.
+
 ## 1.39.9 (Build 61) — 2026-12-30 · *Fix*
 **Secret-Wiederherstellung (`__REDACTED__`) für alle Hersteller-Verbindungstests**
 - `POST /api/test/{opnsense|pfsense|omada|mikrotik|fritzbox}` stellt gespeicherte Secrets/Passwörter ab sofort automatisch wieder her, wenn die WebUI den maskierten Platzhalter `__REDACTED__` übermittelt — Secrets müssen beim Testen oder erneutem Aufrufen der Einstellungen nie wieder neu eingetippt werden.

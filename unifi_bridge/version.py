@@ -852,6 +852,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Behebt den Bug, dass POST /api/test/{opnsense|pfsense|omada|mikrotik|fritzbox} den maskierten Platzhalter '__REDACTED__' statt des gespeicherten Secrets sendete (kein erneutes Eintippen von API-Secrets beim Testen mehr nötig).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=10,
+        build=62,
+        date="2026-12-30",
+        kind="fix",
+        title="Revertiert störende UXGPRO if_table/ethernet_table-Überschreibung (stellt volle 4-Port port_table in UniFi 11.2 wieder her)",
+        changes=(
+            "Entfernt das Überschreiben von payload.if_table und payload.ethernet_table beim UXGPRO (Regression aus v1.39.3), sodass UniFi Network 11.2 wieder alle 4 Ports (inkl. Tx/Rx-Zähler & WAN1/WAN2 Globus-Zuordnung auf Port 3 & 4) sauber anzeigt.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
