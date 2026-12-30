@@ -150,13 +150,19 @@ async def extract_opnsense_config(
                     )
                 )
 
-        # 2. LAN / OPT interfaces with IPv4 subnets (as Third-Party Gateway / vlan-only networks)
+        # 2. LAN / OPT interfaces with IPv4 subnets (skip already-extracted WAN1/WAN2 subnets)
+        wan_subnets = {n.ip_subnet for n in networks if n.purpose in ("wan", "wan2") and n.ip_subnet}
         if isinstance(if_cfg, dict):
             for if_name, cfg in if_cfg.items():
                 if not isinstance(cfg, dict) or if_name.startswith(("lo", "pflog", "enc")):
                     continue
                 desc = str(cfg.get("description") or if_name).strip()
                 if desc.lower() == config.opnsense.wan_interface.lower() or if_name.lower() == config.opnsense.wan_interface.lower():
+                    continue
+                if config.opnsense.wan2_interface and (
+                    desc.lower() == config.opnsense.wan2_interface.lower()
+                    or if_name.lower() == config.opnsense.wan2_interface.lower()
+                ):
                     continue
                 ipv4_list = cfg.get("ipv4") or []
                 subnet = ""
@@ -169,6 +175,8 @@ async def extract_opnsense_config(
                             subnet = f"{net.ip}/{bits}"
                         except ValueError:
                             pass
+                if subnet and subnet in wan_subnets:
+                    continue
                 vlan_tag = _parse_int(cfg.get("vlan_tag")) or None
                 if desc.lower() not in seen_names and (subnet or vlan_tag):
                     seen_names.add(desc.lower())

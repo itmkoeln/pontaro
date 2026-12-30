@@ -710,6 +710,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Config-Importer (Gerät -> UniFi) extrahiert ab sofort auch OPNsense WAN1 & WAN2 und legt sie per 1-Klick direkt unter UniFi Settings -> Internet (rest/networkconf purpose=wan) an.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=38,
+        fix=2,
+        build=51,
+        date="2026-12-30",
+        kind="fix",
+        title="Sofortiges Firmware-Auto-Learn aus UniFi-Upgrade-Befehl (löst hängenden Adoption-Balken), HTTP-404 Re-Adopt & WAN-Deduplizierung",
+        changes=(
+            "Schickt UniFi während der Adoption einen Zwangs-Upgrade-Befehl, lernt Pontaro die exakte Zielversion sofort aus cmd.params['version']/url und sendet direkt ein passendes Bestätigungs-Inform — der Adoption-Balken schließt innerhalb von Sekunden grün ab.",
+            "UnifiInformClient behandelt nun auch HTTP 404 (UniFi OS 6 / Network 11.2) mit automatischem Re-Adoption-Fallback statt hängender Fehler-Schleife.",
+            "OPNsense Config-Importer dedupliziert bereits als WAN/WAN2 erkannte vmx0/vmx1-Subnetze sauber aus der vlan-only-Liste.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

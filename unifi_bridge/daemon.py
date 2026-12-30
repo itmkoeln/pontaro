@@ -609,6 +609,35 @@ class BridgeDaemon:
 
         if cmd.cmd_type in ("upgrade", "upgrade-external"):
             if not self.config.unifi.allow_unifi_updates:
+                # If firmware version alignment is active, learn the exact target version directly
+                # from the controller's upgrade command and send a confirmation inform so adoption finishes!
+                if self.config.unifi.align_unifi_firmware_version:
+                    target_ver = str(cmd.params.get("version") or "").strip()
+                    if not target_ver:
+                        url_str = str(cmd.params.get("url") or "")
+                        m_ver = re.search(r"/(\d+\.\d+\.\d+(?:\.\d+)?)/", url_str)
+                        if m_ver:
+                            target_ver = m_ver.group(1)
+                    if target_ver:
+                        self.inform_client.learned_model_versions[snapshot.unifi_model] = target_ver
+                        logger.info(
+                            "Learned UniFi target firmware '%s' for %s directly from upgrade command; sending aligned inform",
+                            target_ver,
+                            snapshot.unifi_model,
+                        )
+                        await self._log_db_event(
+                            "firmware_aligned",
+                            f"UniFi Ziel-Firmware {target_ver} für {snapshot.unifi_model} direkt aus Upgrade-Befehl gelernt",
+                            level="INFO",
+                            vendor=snapshot.vendor,
+                            device_mac=snapshot.mac,
+                        )
+                        try:
+                            await self.inform_client.send_inform(snapshot)
+                        except Exception as exc:
+                            logger.debug("Post-align confirmation inform failed for %s: %s", snapshot.mac, exc)
+                        return
+
                 logger.warning(
                     "Ignored UniFi upgrade command for %s (%s): allow_unifi_updates is disabled",
                     snapshot.name,

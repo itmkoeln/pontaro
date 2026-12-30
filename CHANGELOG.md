@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.38.2 (Build 51) — 2026-12-30 · *Fix*
+**Adoption-Hang-Fix (Auto-Learn aus UniFi-Upgrade-Command), HTTP-404 Re-Adoption & WAN-Deduplizierung**
+- **Kein hängender blauer Adoption-/Update-Balken mehr:** Wenn UniFi bei der Adoption automatisch ein `upgrade`-Kommando sendet, liest Pontaro die exakte Zielversion sofort aus `cmd.params["version"]`/`url` und sendet direkt ein passendes Bestätigungs-Inform — Adoption schließt sofort grün ab (auch ohne Management-API!).
+- **HTTP-404 Self-Healing:** `UnifiInformClient` setzt bei `HTTP 404` (UniFi OS 6 / Network 11.2) ebenso wie bei `HTTP 400` automatisch den `authkey` zurück.
+- **Sauberer OPNsense-Import:** Bereits als `WAN` / `WAN2` erkannte `vmx0`/`vmx1`-Subnetze erscheinen nicht mehr doppelt als `vlan-only`.
+
 ## 1.38.1 (Build 50) — 2026-12-30 · *Fix*
 **OPNsense Dual-WAN Matching (`vmx0`/`vmx1` → `wan`/`opt1`), `UXGPRO` Port-Table & WAN-Import nach UniFi `Settings → Internet`**
 - **OPNsense Interface-Auflösung:** Kombiniert `getInterfaceConfig` mit `/api/interfaces/overview/export`, damit FreeBSD-Interfaces (`vmx0`/`vmx1`) zuverlässig `wan` (WAN1) und `opt1` (WAN2) zugeordnet werden.

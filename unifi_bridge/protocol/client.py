@@ -98,10 +98,11 @@ class UnifiInformClient:
             raise
 
         # HTTP 400 or 404 can occur if controller forgot the device or expects default key
-        if response.status_code == 400 and state.adopted:
+        if response.status_code in (400, 404) and state.adopted:
             logger.warning(
-                "UniFi Controller rejected adopted key for %s (HTTP 400); retrying with default key",
+                "UniFi Controller rejected adopted key for %s (HTTP %d); retrying with default key",
                 snapshot.mac,
+                response.status_code,
             )
             state.authkey = DEFAULT_AUTHKEY_HEX
             state.adopted = False
