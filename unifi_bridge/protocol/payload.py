@@ -12,7 +12,7 @@ from unifi_bridge.protocol.state import DeviceAdoptState
 # devices report as "Up to Date" (overridden live whenever stat/device reports
 # `upgrade_to_firmware` from the actual UniFi Controller).
 UNIFI_MODEL_TARGET_VERSIONS: dict[str, str] = {
-    "UXGPRO": "1.13.8",
+    "UXGPRO": "6.1.13.37539",
     "UGW3": "4.4.57",
     "UGW4": "4.4.57",
     "US8P60": "7.0.50",
@@ -297,6 +297,12 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
+        # Active Dual-WAN failover: switch primary uplink to WAN2 when WAN1 is down or 100% packet loss
+        wan1_down = wan_iface is None or (not wan_iface.up) or bool(
+            snapshot.gateway_health and snapshot.gateway_health.loss_pct >= 99.0
+        )
+        if wan1_down and wan2_iface.up:
+            payload["uplink"] = dict(wan2_block)
 
     if uptime_stats:
         payload["uptime_stats"] = uptime_stats

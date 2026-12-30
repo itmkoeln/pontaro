@@ -724,6 +724,21 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "OPNsense Config-Importer dedupliziert bereits als WAN/WAN2 erkannte vmx0/vmx1-Subnetze sauber aus der vlan-only-Liste.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=0,
+        build=52,
+        date="2026-12-30",
+        kind="milestone",
+        title="OPNsense x UniFi Live-Härtung: Dual-WAN Failover, Client-Deduplizierung, UniFi-API-Live-Test & Persistente Ziel-Firmware",
+        changes=(
+            "Gelernte UniFi Ziel-Firmware-Versionen (z. B. UXGPRO 6.1.13.37539) überleben Hot-Reloads und sind direkt als Standard hinterlegt.",
+            "UnifiConfig.controller_url ergänzt fehlendes 'https://' automatisch, meldet die exakt angefragte URL/Port bei Verbindungsfehlern und bietet jetzt einen eigenen 1-Klick-Button 'UniFi Management API testen' (POST /api/test/unifi).",
+            "Aktive Dual-WAN dpinger Failover-Erkennung: schaltet payload.uplink bei WAN1-Ausfall automatisch auf WAN2 um und sendet wan_failover / wan_recovered Webhook-Alerts.",
+            "Automatische Client-Deduplizierung: Gateway ARP-Tabellen filtern MACs heraus, die bereits aktiv als WLAN-Client an einem AP hängen.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

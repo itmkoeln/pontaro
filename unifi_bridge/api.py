@@ -34,8 +34,10 @@ from unifi_bridge.config import (
     OmadaConfig,
     OpnsenseConfig,
     PfsenseConfig,
+    UnifiConfig,
     normalize_mac,
 )
+from unifi_bridge.protocol.controller_api import UnifiControllerApiClient
 from unifi_bridge.daemon import BridgeDaemon
 from unifi_bridge.exporter import apply_export_to_vendor, preview_export_from_unifi
 from unifi_bridge.importer import ImportBundle, apply_import, preview_import
@@ -367,7 +369,35 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         started = time.perf_counter()
         adapter = None
         try:
-            if vendor == "opnsense":
+            if vendor == "unifi":
+                # Restore redacted secrets if user tests without re-typing API key / password
+                merged = dict(body)
+                if merged.get("api_key") == REDACTED_SENTINEL:
+                    merged["api_key"] = daemon.config.unifi.api_key
+                if merged.get("password") == REDACTED_SENTINEL:
+                    merged["password"] = daemon.config.unifi.password
+                if not merged.get("inform_url"):
+                    merged["inform_url"] = daemon.config.unifi.inform_url
+                u_cfg = UnifiConfig.model_validate(merged)
+                api_cli = UnifiControllerApiClient(u_cfg)
+                try:
+                    nets = await api_cli.list_networks()
+                    devs = await api_cli.list_devices()
+                finally:
+                    await api_cli.close()
+                elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+                return web.json_response(
+                    {
+                        "ok": True,
+                        "vendor": "unifi",
+                        "controller_url": api_cli._base_url,
+                        "is_unifi_os": api_cli._is_unifi_os,
+                        "networks_found": len(nets),
+                        "devices_found": len(devs),
+                        "elapsed_ms": elapsed_ms,
+                    }
+                )
+            elif vendor == "opnsense":
                 cfg = OpnsenseConfig.model_validate({**body, "enabled": True})
                 adapter = OpnsenseAdapter(cfg)
             elif vendor == "pfsense":

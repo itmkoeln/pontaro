@@ -53,12 +53,15 @@ class UnifiControllerApiClient:
         if self._authenticated:
             return
 
-        # 1. API Key mode (UniFi Network 9.x+ / Integration API)
+        # 1. API Key mode (UniFi Network 9.x+ / 11.x Integration API)
         if self._config.api_key:
             self._http.headers["X-API-KEY"] = self._config.api_key
             if self._is_unifi_os is None:
-                probe = await self._http.get(f"/proxy/network/api/s/{self._site}/rest/networkconf")
-                self._is_unifi_os = probe.status_code == 200
+                try:
+                    probe = await self._http.get(f"/proxy/network/api/s/{self._site}/rest/networkconf")
+                    self._is_unifi_os = probe.status_code == 200
+                except httpx.HTTPError as exc:
+                    raise RuntimeError(f"Verbindung zu {self._base_url} fehlgeschlagen: {exc}") from exc
             self._authenticated = True
             return
 
@@ -97,7 +100,10 @@ class UnifiControllerApiClient:
     async def _request(self, method: str, endpoint: str, json_body: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         await self.authenticate()
         url = f"{self._api_prefix()}/{endpoint.lstrip('/')}"
-        resp = await self._http.request(method, url, json=json_body)
+        try:
+            resp = await self._http.request(method, url, json=json_body)
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"Verbindung zu {self._base_url}{url} fehlgeschlagen: {exc}") from exc
         if resp.status_code == 401:
             self._authenticated = False
             await self.authenticate()

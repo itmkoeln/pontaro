@@ -58,6 +58,7 @@ class BridgeDaemon:
         self._known_macs: set[str] = set(self.state_store.all_states().keys())
         self._last_auto_backup_ts: float = 0.0
         self._last_fw_learn_ts: float = 0.0
+        self._wan_failover_active: dict[str, bool] = {}
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -126,10 +127,12 @@ class BridgeDaemon:
                 await managed.adapter.close()
             await self.inform_client.close()
 
-            # Rebuild with new config
+            # Rebuild with new config (preserve learned UniFi target firmware versions across hot-reloads!)
+            prev_learned_fw = dict(self.inform_client.learned_model_versions)
             self.config = new_config
             self.state_store = StateStore(new_config.state_file)
             self.inform_client = UnifiInformClient(new_config.unifi, self.state_store)
+            self.inform_client.learned_model_versions.update(prev_learned_fw)
             self._adapters.clear()
             self._snapshots.clear()
             self._owner_by_mac.clear()
@@ -435,10 +438,38 @@ class BridgeDaemon:
 
         # Correlate real LLDP, Omada uplink, and Switch FDB topology across all live devices
         correlate_topology(self._snapshots)
+        self._deduplicate_gateway_clients()
         self._update_client_rates(snapshots)
 
         for snap in snapshots:
             snap.locating = snap.mac in self._locating_macs
+            # Dual-WAN Failover detection (dpinger status / 100% loss)
+            if snap.role.value == "gateway":
+                wan1_if = next((i for i in snap.interfaces if i.is_wan), None)
+                wan2_if = next((i for i in snap.interfaces if i.is_wan2), None)
+                if wan1_if is not None and wan2_if is not None:
+                    wan1_down = (not wan1_if.up) or bool(
+                        snap.gateway_health and snap.gateway_health.loss_pct >= 99.0
+                    )
+                    was_failover = self._wan_failover_active.get(snap.mac, False)
+                    if wan1_down and wan2_if.up and not was_failover:
+                        self._wan_failover_active[snap.mac] = True
+                        await self.dispatch_alert(
+                            "wan_failover",
+                            f"Dual-WAN Failover auf {snap.name}: WAN1 ausgefallen, aktiv auf WAN2 ({wan2_if.ip})",
+                            level="WARNING",
+                            vendor=snap.vendor,
+                            device_mac=snap.mac,
+                        )
+                    elif not wan1_down and was_failover:
+                        self._wan_failover_active[snap.mac] = False
+                        await self.dispatch_alert(
+                            "wan_recovered",
+                            f"Dual-WAN Recovery auf {snap.name}: WAN1 ({wan1_if.ip}) wieder online",
+                            level="INFO",
+                            vendor=snap.vendor,
+                            device_mac=snap.mac,
+                        )
             # Check SFP RX-fault conditions for proactive webhook alerting
             for p in snap.ports:
                 if p.sfp and p.sfp.present and p.sfp.rx_fault:
@@ -458,6 +489,19 @@ class BridgeDaemon:
             if enabled:
                 await self._inform_device(snap, managed.adapter)
         return len(snapshots)
+
+    def _deduplicate_gateway_clients(self) -> None:
+        """Remove WiFi-connected client MACs from gateway ARP tables so clients never flicker between AP and Gateway."""
+        wifi_macs: set[str] = set()
+        for snap in self._snapshots.values():
+            for vap in snap.vaps:
+                for sta in vap.stations:
+                    wifi_macs.add(sta.mac.lower())
+        if not wifi_macs:
+            return
+        for snap in self._snapshots.values():
+            if snap.role.value == "gateway" and snap.arp_table:
+                snap.arp_table = [a for a in snap.arp_table if a.mac.lower() not in wifi_macs]
 
     def _update_client_rates(self, snapshots: list[DeviceSnapshot]) -> None:
         """Compute real live Bytes/s throughput rates (rx_bytes-r / tx_bytes-r) for WiFi & wired clients."""

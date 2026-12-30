@@ -68,8 +68,15 @@ class UnifiConfig(BaseModel):
     # UniFi Controller Management API (for Config Import -> UniFi)
     controller_url: str | None = Field(
         default=None,
-        description="UniFi Controller Management URL, e.g. https://192.168.1.10:8443 or https://192.168.1.10",
+        description="UniFi Controller Management URL, e.g. https://192.168.1.10:8443 or https://192.168.1.10:11443",
     )
+
+    @field_validator("controller_url", mode="before")
+    @classmethod
+    def _norm_controller_url(cls, v: Any) -> Any:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return _normalize_http_url(v, default_scheme="https")
     site: str = Field(default="default", description="UniFi site name (usually 'default')")
     username: str | None = None
     password: str | None = None
@@ -186,6 +193,10 @@ class OpnsenseConfig(BaseModel):
     wan2_interface: str | None = Field(
         default=None,
         description="Optional OPNsense secondary WAN interface name (e.g. 'opt1' for Dual-WAN)",
+    )
+    wan_mode: Literal["failover", "load_balance"] = Field(
+        default="failover",
+        description="Dual-WAN mode: 'failover' (active/backup via dpinger) or 'load_balance' (combined throughput)",
     )
     block_alias: str = Field(
         default="unifi_bridge_blocked",

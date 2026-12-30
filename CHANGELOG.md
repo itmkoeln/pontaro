@@ -8,6 +8,13 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.0 (Build 52) — 2026-12-30 · *Milestone*
+**OPNsense × UniFi Live-Härtung: Dual-WAN Failover, Client-Deduplizierung, UniFi-API-Live-Test & Persistente Ziel-Firmware**
+- **UniFi Management API Diagnose & 1-Klick-Test:** `controller_url` ergänzt fehlendes `https://` automatisch, zeigt bei Verbindungsfehlern exakt die versuchte URL + Port an und bietet im UniFi-Tab jetzt den Button **„UniFi Management API testen“** (`POST /api/test/unifi`).
+- **Persistente Ziel-Firmware (`UXGPRO: 6.1.13.37539`):** Gelernte Ziel-Firmware-Versionen bleiben über Hot-Reloads hinweg erhalten.
+- **Aktives Dual-WAN `dpinger`-Failover:** Schaltet `payload.uplink` bei WAN1-Ausfall / 100 % Packet-Loss automatisch auf WAN2 um und feuert `wan_failover` / `wan_recovered` Webhook-Alerts.
+- **Automatische Client-Deduplizierung:** Gateway-ARP-Tabellen schließen MACs aus, die bereits aktiv an einem WLAN-AP hängen.
+
 ## 1.38.2 (Build 51) — 2026-12-30 · *Fix*
 **Adoption-Hang-Fix (Auto-Learn aus UniFi-Upgrade-Command), HTTP-404 Re-Adoption & WAN-Deduplizierung**
 - **Kein hängender blauer Adoption-/Update-Balken mehr:** Wenn UniFi bei der Adoption automatisch ein `upgrade`-Kommando sendet, liest Pontaro die exakte Zielversion sofort aus `cmd.params["version"]`/`url` und sendet direkt ein passendes Bestätigungs-Inform — Adoption schließt sofort grün ab (auch ohne Management-API!).

@@ -1103,7 +1103,9 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
       <div class="card">
         <div class="card-header">
           <h3>UniFi Management API (für Config-Import in UniFi)</h3>
+          <button class="btn btn-sm" onclick="testUnifiManagementApi()">UniFi Management API testen</button>
         </div>
+        <div id="test-result-unifi"></div>
         <div class="form-grid">
           <div class="field"><label>Controller Management URL</label><input id="unifi-controller-url" type="text" placeholder="https://192.168.1.10:8443 oder https://192.168.1.10" /></div>
           <div class="field"><label>Site-Name</label><input id="unifi-site" type="text" value="default" placeholder="default" /></div>
@@ -2849,6 +2851,36 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
         setTimeout(fetchStatus, 1200);
       } catch (e) {
         showToast(`Fehler beim Speichern: ${e.message}`, "err");
+      }
+    }
+
+    async function testUnifiManagementApi() {
+      const box = document.getElementById("test-result-unifi");
+      if (box) box.innerHTML = '<div class="alert alert-ok">Teste Verbindung zur UniFi Management API…</div>';
+      const body = {
+        inform_url: document.getElementById("unifi-inform-url").value.trim(),
+        controller_url: document.getElementById("unifi-controller-url").value.trim() || null,
+        site: document.getElementById("unifi-site").value.trim() || "default",
+        is_unifi_os: document.getElementById("unifi-is-os").value,
+        api_key: document.getElementById("unifi-api-key").value.trim() || null,
+        username: document.getElementById("unifi-username").value.trim() || null,
+        password: document.getElementById("unifi-password").value.trim() || null,
+        verify_ssl: document.getElementById("unifi-verify-ssl").checked,
+      };
+      try {
+        const res = await fetch("/api/test/unifi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          box.innerHTML = `<div class="alert alert-err">UniFi API Fehler: ${escapeHtml(data.error || res.statusText)}</div>`;
+        } else {
+          box.innerHTML = `<div class="alert alert-ok">Verbunden mit ${escapeHtml(data.controller_url)} (${data.elapsed_ms} ms) — ${data.networks_found} Netzwerke, ${data.devices_found} Geräte erkannt!</div>`;
+        }
+      } catch (e) {
+        box.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
       }
     }
 
