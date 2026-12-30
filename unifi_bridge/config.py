@@ -135,6 +135,28 @@ class OpnsenseConfig(BaseModel):
         return normalize_mac(v) if v else None
 
 
+class PfsenseConfig(BaseModel):
+    enabled: bool = True
+    name: str = "pfSense-Gateway"
+    url: str = Field(..., description="pfSense base URL (with pfSense-pkg-RESTAPI v2), e.g. https://192.168.1.1")
+    api_key: str | None = Field(default=None, description="X-API-Key token from pfSense REST API v2")
+    username: str | None = Field(default=None, description="Optional Basic Auth username")
+    password: str | None = Field(default=None, description="Optional Basic Auth password")
+    verify_ssl: bool = False
+    poll_interval_seconds: int = Field(default=15, ge=5, le=300)
+    request_timeout_seconds: float = Field(default=10.0, ge=2.0, le=60.0)
+    mac: str | None = Field(default=None, description="Optional override MAC address for UniFi adoption")
+    unifi_model: str = Field(default="UXGPRO", description="UniFi model identifier to present (e.g. UXGPRO, UGW4, UGW3)")
+    wan_interface: str = Field(default="wan", description="pfSense primary WAN interface name")
+    wan2_interface: str | None = Field(default=None, description="Optional pfSense secondary WAN interface (e.g. opt1)")
+    block_alias: str = Field(default="unifi_bridge_blocked", description="pfSense firewall alias name used for client blocking")
+
+    @field_validator("mac")
+    @classmethod
+    def _validate_mac(cls, v: str | None) -> str | None:
+        return normalize_mac(v) if v else None
+
+
 class OmadaConfig(BaseModel):
     enabled: bool = True
     name: str = "Omada-Controller"
@@ -229,6 +251,7 @@ class BridgeConfig(BaseModel):
     api: ApiServerConfig = Field(default_factory=ApiServerConfig)
     alerts: AlertConfig = Field(default_factory=AlertConfig)
     opnsense: OpnsenseConfig | None = None
+    pfsense: PfsenseConfig | None = None
     omada: OmadaConfig | None = None
     mikrotik: list[MikrotikDeviceConfig] = Field(default_factory=list)
     fritzbox: list[FritzboxDeviceConfig] = Field(default_factory=list)
@@ -342,6 +365,26 @@ def load_config_from_env() -> BridgeConfig:
                 "gateway_model": os.environ.get("OMADA_GATEWAY_MODEL", "UGW3"),
             }
             data["omada"] = omada_cfg
+
+    pf_url = os.environ.get("PFSENSE_URL", "").strip()
+    if pf_url and _env_bool("PFSENSE_ENABLED", True):
+        pf_cfg: dict[str, object] = {
+            "enabled": True,
+            "name": os.environ.get("PFSENSE_NAME", "pfSense-Gateway"),
+            "url": pf_url,
+            "api_key": os.environ.get("PFSENSE_API_KEY", "").strip() or None,
+            "username": os.environ.get("PFSENSE_USERNAME", "").strip() or None,
+            "password": os.environ.get("PFSENSE_PASSWORD", "").strip() or None,
+            "verify_ssl": _env_bool("PFSENSE_VERIFY_SSL", False),
+            "poll_interval_seconds": int(os.environ.get("PFSENSE_POLL_INTERVAL", "15")),
+            "unifi_model": os.environ.get("PFSENSE_UNIFI_MODEL", "UXGPRO"),
+            "wan_interface": os.environ.get("PFSENSE_WAN_INTERFACE", "wan"),
+            "wan2_interface": os.environ.get("PFSENSE_WAN2_INTERFACE", "").strip() or None,
+            "block_alias": os.environ.get("PFSENSE_BLOCK_ALIAS", "unifi_bridge_blocked"),
+        }
+        if os.environ.get("PFSENSE_MAC"):
+            pf_cfg["mac"] = os.environ["PFSENSE_MAC"]
+        data["pfsense"] = pf_cfg
 
     # MikroTik devices: numbered MIKROTIK_1_URL, MIKROTIK_2_URL, ... (up to 32)
     mikrotik_list: list[dict[str, object]] = []

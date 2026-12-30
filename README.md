@@ -82,7 +82,7 @@ Copyright © 2026-2027 Thomas Müller (itm).
 
 ## Markenrechts-Hinweis
 
-**UniFi®** ist eine eingetragene Marke von Ubiquiti Inc. **OPNsense®** ist eine Marke von Deciso B.V. **Omada®** ist eine Marke von TP-Link. **MikroTik®** und **RouterOS®** sind eingetragene Marken von SIA Mikrotīkls. **FRITZ!Box®** und **FRITZ!OS®** sind eingetragene Marken der AVM GmbH.
+**UniFi®** ist eine eingetragene Marke von Ubiquiti Inc. **OPNsense®** ist eine Marke von Deciso B.V. **pfSense®** ist eine eingetragene Marke von Electric Sheep Fencing LLC / Netgate. **Omada®** ist eine Marke von TP-Link. **MikroTik®** und **RouterOS®** sind eingetragene Marken von SIA Mikrotīkls. **FRITZ!Box®** und **FRITZ!OS®** sind eingetragene Marken der AVM GmbH.
 
 **Pontaro** ist ein unabhängiges Open-Source-Projekt und steht in keinerlei geschäftlicher Verbindung zu den genannten Herstellern.
 

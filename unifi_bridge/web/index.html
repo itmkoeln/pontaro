@@ -526,6 +526,10 @@
       <span class="nav-left"><span class="dot opnsense"></span>OPNsense</span>
       <span class="mono" id="nav-opn-state">OFF</span>
     </button>
+    <button class="nav-btn" data-tab="pfsense">
+      <span class="nav-left"><span class="dot opnsense"></span>pfSense</span>
+      <span class="mono" id="nav-pfs-state">OFF</span>
+    </button>
     <button class="nav-btn" data-tab="omada">
       <span class="nav-left"><span class="dot omada"></span>TP-Link Omada</span>
       <span class="mono" id="nav-omada-state">OFF</span>
@@ -610,6 +614,7 @@
           <div class="filter-group" id="vendor-filters">
             <button class="pill active" data-vendor="all">Alle</button>
             <button class="pill" data-vendor="opnsense">OPNsense</button>
+            <button class="pill" data-vendor="pfsense">pfSense</button>
             <button class="pill" data-vendor="omada">Omada</button>
             <button class="pill" data-vendor="mikrotik">MikroTik</button>
             <button class="pill" data-vendor="fritzbox">FRITZ!Box</button>
@@ -832,6 +837,56 @@
           <div class="field field-check">
             <input id="opn-ssl" type="checkbox" />
             <label for="opn-ssl">TLS-Zertifikat prüfen</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3B: PFSENSE -->
+    <section id="tab-pfsense" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>pfSense CE / Plus Gateway (REST API v2)</h2>
+          <p>Bindet pfSense (mit <code>pfSense-pkg-RESTAPI</code> v2) mit voller OPNsense-Parität (Dual-WAN, IPv6, VPN, NAT, Shaper, Updates) als UniFi Gateway an.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-test-pfsense" onclick="testVendor('pfsense')">Verbindung testen</button>
+          <button class="btn btn-primary" onclick="saveFullConfig()">Speichern &amp; Hot-Reload</button>
+        </div>
+      </div>
+
+      <div id="test-result-pfsense"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>pfSense Adapter</h3>
+          <label class="switch" title="pfSense Adapter aktivieren">
+            <input id="pfs-enabled" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Anzeigename</label><input id="pfs-name" type="text" placeholder="pfSense-GW" /></div>
+          <div class="field"><label>pfSense URL</label><input id="pfs-url" type="text" placeholder="https://192.168.1.1" /></div>
+          <div class="field"><label>API Key (X-API-Key, empfohlen)</label><input id="pfs-api-key" type="password" placeholder="pfSense REST API v2 Key" /></div>
+          <div class="field"><label>Benutzername (Basic Auth Fallback)</label><input id="pfs-user" type="text" placeholder="Optional" /></div>
+          <div class="field"><label>Passwort (Basic Auth Fallback)</label><input id="pfs-pass" type="password" placeholder="Optional" /></div>
+          <div class="field"><label>WAN1 Interface</label><input id="pfs-wan" type="text" placeholder="wan" /></div>
+          <div class="field"><label>WAN2 Interface (Dual-WAN, z. B. opt1)</label><input id="pfs-wan2" type="text" placeholder="opt1 (optional)" /></div>
+          <div class="field">
+            <label>UniFi Gateway Modell</label>
+            <select id="pfs-model">
+              <option value="UGW3">UGW3 (USG 3P)</option>
+              <option value="UGW4">UGW4 (USG Pro 4)</option>
+              <option value="UXGPRO">UXGPRO (UXG Pro)</option>
+            </select>
+          </div>
+          <div class="field"><label>Firewall Block-Alias</label><input id="pfs-alias" type="text" placeholder="unifi_bridge_blocked" /></div>
+          <div class="field"><label>MAC Override (optional)</label><input id="pfs-mac" type="text" placeholder="Automatisch aus WAN/LAN" /></div>
+          <div class="field"><label>Poll-Intervall (s)</label><input id="pfs-poll" type="number" min="5" max="300" value="15" /></div>
+          <div class="field field-check">
+            <input id="pfs-ssl" type="checkbox" />
+            <label for="pfs-ssl">TLS-Zertifikat prüfen</label>
           </div>
         </div>
       </div>
@@ -1920,6 +1975,23 @@
       document.getElementById("opn-ssl").checked = !!opn.verify_ssl;
       document.getElementById("nav-opn-state").textContent = opn.enabled ? "ON" : "OFF";
 
+      // pfSense
+      const pfs = currentConfig.pfsense || { enabled: false };
+      document.getElementById("pfs-enabled").checked = !!pfs.enabled;
+      document.getElementById("pfs-name").value = pfs.name || "pfSense-GW";
+      document.getElementById("pfs-url").value = pfs.url || "";
+      document.getElementById("pfs-api-key").value = pfs.api_key || "";
+      document.getElementById("pfs-user").value = pfs.username || "";
+      document.getElementById("pfs-pass").value = pfs.password || "";
+      document.getElementById("pfs-wan").value = pfs.wan_interface || "wan";
+      document.getElementById("pfs-wan2").value = pfs.wan2_interface || "";
+      document.getElementById("pfs-model").value = pfs.unifi_model || "UXGPRO";
+      document.getElementById("pfs-alias").value = pfs.block_alias || "unifi_bridge_blocked";
+      document.getElementById("pfs-mac").value = pfs.mac || "";
+      document.getElementById("pfs-poll").value = pfs.poll_interval_seconds || 15;
+      document.getElementById("pfs-ssl").checked = !!pfs.verify_ssl;
+      document.getElementById("nav-pfs-state").textContent = pfs.enabled ? "ON" : "OFF";
+
       // Omada
       const om = currentConfig.omada || { enabled: false };
       document.getElementById("omada-enabled").checked = !!om.enabled;
@@ -2192,6 +2264,26 @@
       return obj;
     }
 
+    function buildPfsensePayload() {
+      const obj = {
+        enabled: document.getElementById("pfs-enabled").checked,
+        name: document.getElementById("pfs-name").value.trim() || "pfSense-GW",
+        url: document.getElementById("pfs-url").value.trim(),
+        api_key: document.getElementById("pfs-api-key").value.trim() || null,
+        username: document.getElementById("pfs-user").value.trim() || null,
+        password: document.getElementById("pfs-pass").value || null,
+        wan_interface: document.getElementById("pfs-wan").value.trim() || "wan",
+        wan2_interface: document.getElementById("pfs-wan2").value.trim() || null,
+        unifi_model: document.getElementById("pfs-model").value,
+        block_alias: document.getElementById("pfs-alias").value.trim() || "unifi_bridge_blocked",
+        poll_interval_seconds: parseInt(document.getElementById("pfs-poll").value, 10) || 15,
+        verify_ssl: document.getElementById("pfs-ssl").checked,
+      };
+      const mac = document.getElementById("pfs-mac").value.trim();
+      if (mac) obj.mac = mac;
+      return obj;
+    }
+
     function buildOmadaPayload() {
       return {
         enabled: document.getElementById("omada-enabled").checked,
@@ -2216,6 +2308,7 @@
 
     async function saveFullConfig() {
       const opn = buildOpnsensePayload();
+      const pfs = buildPfsensePayload();
       const om = buildOmadaPayload();
       const mt = collectMikrotikFromDOM().filter((m) => m.url);
       const fb = collectFritzboxFromDOM().filter((f) => f.url);
@@ -2242,6 +2335,7 @@
           password: document.getElementById("unifi-password").value || null,
         },
         opnsense: opn.url ? opn : null,
+        pfsense: pfs.url ? pfs : null,
         omada: om.url ? om : null,
         mikrotik: mt,
         fritzbox: fb,
@@ -2269,7 +2363,7 @@
     async function testVendor(vendor) {
       const target = document.getElementById(`test-result-${vendor}`);
       target.innerHTML = `<div class="alert alert-ok">Teste Verbindung zu ${vendor}…</div>`;
-      const body = vendor === "opnsense" ? buildOpnsensePayload() : buildOmadaPayload();
+      const body = vendor === "opnsense" ? buildOpnsensePayload() : (vendor === "pfsense" ? buildPfsensePayload() : buildOmadaPayload());
       try {
         const res = await fetch(`/api/test/${vendor}`, {
           method: "POST",

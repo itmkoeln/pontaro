@@ -1,7 +1,7 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.31.1 (Build 38) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.32.0 (Build 39) + PostgreSQL 16
 # Multi-Vendor UniFi Inform Proxy:
-#   OPNsense Dual-WAN (UXGPRO) + TP-Link Omada + MikroTik RouterOS + AVM FRITZ!Box
+#   OPNsense + pfSense (UXGPRO) + TP-Link Omada + MikroTik RouterOS + AVM FRITZ!Box
 # ==============================================================================
 # Deployment in Portainer:
 #   1. Image einmalig auf dem Docker-Host bauen:
@@ -84,6 +84,19 @@ services:
       OPNSENSE_WAN_INTERFACE: ${OPNSENSE_WAN_INTERFACE:-wan}
       OPNSENSE_WAN2_INTERFACE: ${OPNSENSE_WAN2_INTERFACE:-opt1}
       OPNSENSE_BLOCK_ALIAS: ${OPNSENSE_BLOCK_ALIAS:-unifi_bridge_blocked}
+
+      # --- pfSense CE / Plus Gateway (pfSense-pkg-RESTAPI v2) ---
+      PFSENSE_ENABLED: ${PFSENSE_ENABLED:-false}
+      PFSENSE_NAME: ${PFSENSE_NAME:-pfSense-GW}
+      PFSENSE_URL: ${PFSENSE_URL:-}
+      PFSENSE_API_KEY: ${PFSENSE_API_KEY:-}
+      PFSENSE_USERNAME: ${PFSENSE_USERNAME:-}
+      PFSENSE_PASSWORD: ${PFSENSE_PASSWORD:-}
+      PFSENSE_VERIFY_SSL: ${PFSENSE_VERIFY_SSL:-false}
+      PFSENSE_UNIFI_MODEL: ${PFSENSE_UNIFI_MODEL:-UXGPRO}
+      PFSENSE_WAN_INTERFACE: ${PFSENSE_WAN_INTERFACE:-wan}
+      PFSENSE_WAN2_INTERFACE: ${PFSENSE_WAN2_INTERFACE:-}
+      PFSENSE_BLOCK_ALIAS: ${PFSENSE_BLOCK_ALIAS:-unifi_bridge_blocked}
 
       # --- TP-Link Omada SDN (SG3428MP, TL-SG2210P, TL-SG2008P, TL-SG3210, EAP773/660/620/610) ---
       OMADA_ENABLED: ${OMADA_ENABLED:-false}

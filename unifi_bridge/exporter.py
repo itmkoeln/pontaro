@@ -11,8 +11,14 @@ from unifi_bridge.adapters.fritzbox import FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
 from unifi_bridge.adapters.omada import OmadaAdapter
 from unifi_bridge.adapters.opnsense import OpnsenseAdapter
+from unifi_bridge.adapters.pfsense import PfsenseAdapter
 from unifi_bridge.config import BridgeConfig, FritzboxDeviceConfig, MikrotikDeviceConfig
-from unifi_bridge.importer import extract_mikrotik_config, extract_omada_config, extract_opnsense_config
+from unifi_bridge.importer import (
+    extract_mikrotik_config,
+    extract_omada_config,
+    extract_opnsense_config,
+    extract_pfsense_config,
+)
 from unifi_bridge.protocol.controller_api import UnifiControllerApiClient
 
 logger = logging.getLogger(__name__)
@@ -36,7 +42,9 @@ async def preview_export_from_unifi(
 
     # Extract current target config to compute an accurate diff
     if target_id == "opnsense":
-        target_cfg = await extract_opnsense_config(config.opnsense)
+        target_cfg = await extract_opnsense_config(config)
+    elif target_id == "pfsense":
+        target_cfg = await extract_pfsense_config(config)
     elif target_id == "omada":
         target_cfg = await extract_omada_config(config.omada)
     elif target_id.startswith("mikrotik:"):
@@ -155,6 +163,50 @@ async def apply_export_to_vendor(
                     errors.append(f"OPNsense NAT {pf.get('name')}: {exc}")
             if created_port_forwards:
                 await adapter._http.post("/api/firewall/filter/apply", json={})
+        finally:
+            await adapter.close()
+
+    elif target_id == "pfsense":
+        if config.pfsense is None:
+            raise ValueError("pfSense ist nicht konfiguriert")
+        adapter = PfsenseAdapter(config.pfsense, http_client=http_client)
+        try:
+            parent_if = config.pfsense.wan_interface
+            for net in networks:
+                vid = net.get("vlan_id")
+                name = str(net.get("name") or f"VLAN{vid}")
+                if not vid:
+                    continue
+                try:
+                    resp = await adapter._http.post(
+                        "/api/v2/interface/vlan",
+                        json={"if": str(net.get("parent_interface") or parent_if), "tag": int(vid), "descr": name},
+                    )
+                    resp.raise_for_status()
+                    created_nets.append(f"{name} (VLAN {vid})")
+                except Exception as exc:
+                    errors.append(f"pfSense VLAN {vid}: {exc}")
+            if created_nets:
+                await adapter._http.post("/api/v2/interface/apply", json={})
+            for pf in (port_forwards or []):
+                try:
+                    resp = await adapter._http.post(
+                        "/api/v2/firewall/nat/port_forward",
+                        json={
+                            "interface": parent_if,
+                            "protocol": str(pf.get("protocol") or "tcp").lower(),
+                            "destination_port": str(pf.get("external_port") or ""),
+                            "target": str(pf.get("internal_ip") or ""),
+                            "local_port": str(pf.get("internal_port") or pf.get("external_port") or ""),
+                            "descr": str(pf.get("name") or "Pontaro-NAT"),
+                        },
+                    )
+                    resp.raise_for_status()
+                    created_port_forwards.append(str(pf.get("name") or pf.get("external_port")))
+                except Exception as exc:
+                    errors.append(f"pfSense NAT {pf.get('name')}: {exc}")
+            if created_port_forwards:
+                await adapter._http.post("/api/v2/firewall/apply", json={})
         finally:
             await adapter.close()
 

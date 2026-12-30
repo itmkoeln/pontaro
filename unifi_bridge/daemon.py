@@ -16,6 +16,7 @@ from unifi_bridge.adapters.fritzbox import FritzboxAdapter
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter
 from unifi_bridge.adapters.omada import OmadaAdapter
 from unifi_bridge.adapters.opnsense import OpnsenseAdapter
+from unifi_bridge.adapters.pfsense import PfsenseAdapter
 from unifi_bridge.config import BridgeConfig, normalize_mac, save_runtime_config
 from unifi_bridge.db import Database
 from unifi_bridge.protocol.client import ControllerCommand, UnifiInformClient
@@ -141,6 +142,14 @@ class BridgeDaemon:
                     name=f"opnsense:{self.config.opnsense.name}",
                     adapter=OpnsenseAdapter(self.config.opnsense),
                     poll_interval=self.config.opnsense.poll_interval_seconds,
+                )
+            )
+        if self.config.pfsense and self.config.pfsense.enabled:
+            self._adapters.append(
+                ManagedAdapter(
+                    name=f"pfsense:{self.config.pfsense.name}",
+                    adapter=PfsenseAdapter(self.config.pfsense),
+                    poll_interval=self.config.pfsense.poll_interval_seconds,
                 )
             )
         if self.config.omada and self.config.omada.enabled:

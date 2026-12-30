@@ -545,6 +545,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Test-IPv6-Präfix in tests/test_full_backend_live.py auf das offizielle RFC-3849-Dokumentationspräfix 2001:db8::2/64 anonymisiert.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=32,
+        fix=0,
+        build=39,
+        date="2026-12-30",
+        kind="milestone",
+        title="Vollständige pfSense CE / Plus Unterstützung (REST API v2) mit 100 % OPNsense-Parität",
+        changes=(
+            "Neuer produktiver PfsenseAdapter (pfsense.py) für pfSense-pkg-RESTAPI v2: Dual-WAN, 10G VMXNET3, IPv6, dpinger Latenz/Loss, ARP/DHCP, WireGuard/IPsec/OpenVPN VPN-Tunnel, NAT/Port-Forwards, Temp-Sensor, Reboot, Block/Unblock-Alias, Traffic-Shaper-Limiter und natives pfSense-Update.",
+            "Volle Einbindung in Daemon, Importer (VLANs + Static DHCP), Bidirektionaler Exporter (VLANs + NAT), API-Secret-Redaction, WebUI (eigener pfSense-Tab + Filter) und portainer-stack.yml.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

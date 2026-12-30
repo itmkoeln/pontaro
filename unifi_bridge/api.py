@@ -24,6 +24,7 @@ from unifi_bridge.adapters.omada_profiles import (
     validate_port_plan,
 )
 from unifi_bridge.adapters.opnsense import OpnsenseAdapter
+from unifi_bridge.adapters.pfsense import PfsenseAdapter
 from unifi_bridge.config import (
     ApiServerConfig,
     BridgeConfig,
@@ -31,6 +32,7 @@ from unifi_bridge.config import (
     MikrotikDeviceConfig,
     OmadaConfig,
     OpnsenseConfig,
+    PfsenseConfig,
     normalize_mac,
 )
 from unifi_bridge.daemon import BridgeDaemon
@@ -68,6 +70,11 @@ def _redact_config(cfg_dict: dict[str, Any]) -> dict[str, Any]:
     if isinstance(out.get("opnsense"), dict) and out["opnsense"].get("api_secret"):
         out["opnsense"]["api_secret"] = REDACTED_SENTINEL
 
+    if isinstance(out.get("pfsense"), dict):
+        for key in ("api_key", "password"):
+            if out["pfsense"].get(key):
+                out["pfsense"][key] = REDACTED_SENTINEL
+
     if isinstance(out.get("omada"), dict):
         for key in ("client_secret", "password"):
             if out["omada"].get(key):
@@ -96,6 +103,8 @@ def _restore_redacted_secrets(incoming: dict[str, Any], existing: dict[str, Any]
     _restore_field("unifi", "password")
     _restore_field("unifi", "api_key")
     _restore_field("opnsense", "api_secret")
+    _restore_field("pfsense", "api_key")
+    _restore_field("pfsense", "password")
     _restore_field("omada", "client_secret")
     _restore_field("omada", "password")
 
@@ -307,6 +316,9 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
             if vendor == "opnsense":
                 cfg = OpnsenseConfig.model_validate({**body, "enabled": True})
                 adapter = OpnsenseAdapter(cfg)
+            elif vendor == "pfsense":
+                cfg = PfsenseConfig.model_validate({**body, "enabled": True})
+                adapter = PfsenseAdapter(cfg)
             elif vendor == "omada":
                 cfg = OmadaConfig.model_validate({**body, "enabled": True})
                 adapter = OmadaAdapter(cfg)

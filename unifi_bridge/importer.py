@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from unifi_bridge.adapters.mikrotik import MikrotikAdapter, _parse_bool, _parse_int
 from unifi_bridge.adapters.omada import OmadaAdapter
 from unifi_bridge.adapters.opnsense import OpnsenseAdapter
+from unifi_bridge.adapters.pfsense import PfsenseAdapter
 from unifi_bridge.config import BridgeConfig, normalize_mac
 from unifi_bridge.db import Database
 from unifi_bridge.protocol.controller_api import UnifiControllerApiClient
@@ -477,6 +478,62 @@ async def annotate_diff_with_unifi(
     return bundle
 
 
+async def extract_pfsense_config(
+    config: BridgeConfig,
+    *,
+    http_client: Any = None,
+) -> ImportBundle:
+    """Extract live VLANs, static DHCP mappings, and gateway identity from pfSense REST API v2."""
+    if config.pfsense is None:
+        raise ValueError("pfSense ist nicht konfiguriert")
+    adapter = PfsenseAdapter(config.pfsense, http_client=http_client)
+    try:
+        vlans_raw = await adapter._try_get_data("/api/v2/interfaces/vlans") or []
+        static_raw = await adapter._try_get_data("/api/v2/services/dhcp_server/static_mappings") or []
+        snaps = await adapter.poll_all()
+    finally:
+        await adapter.close()
+
+    networks: list[ImportedNetwork] = []
+    for row in (vlans_raw if isinstance(vlans_raw, list) else []):
+        if not isinstance(row, dict):
+            continue
+        vid = _parse_int(row.get("tag"))
+        if vid > 0:
+            networks.append(
+                ImportedNetwork(
+                    name=str(row.get("descr") or f"VLAN {vid}"),
+                    vlan_id=vid,
+                    purpose="vlan-only",
+                )
+            )
+
+    clients: list[ImportedClient] = []
+    for row in (static_raw if isinstance(static_raw, list) else []):
+        if not isinstance(row, dict) or not row.get("mac"):
+            continue
+        try:
+            c_mac = normalize_mac(str(row["mac"]))
+        except ValueError:
+            continue
+        clients.append(
+            ImportedClient(
+                mac=c_mac,
+                hostname=str(row.get("hostname") or row.get("descr") or c_mac),
+                fixed_ip=str(row.get("ipaddr") or ""),
+            )
+        )
+
+    devices = [ImportedDeviceAlias(mac=s.mac, name=s.name) for s in snaps]
+    return ImportBundle(
+        source="pfsense",
+        source_label=config.pfsense.name,
+        networks=networks,
+        clients=clients,
+        devices=devices,
+    )
+
+
 async def preview_import(
     config: BridgeConfig,
     source: str,
@@ -486,6 +543,8 @@ async def preview_import(
     """Extract live configuration from selected source and diff against UniFi Controller."""
     if source == "opnsense":
         bundle = await extract_opnsense_config(config)
+    elif source == "pfsense":
+        bundle = await extract_pfsense_config(config)
     elif source == "omada":
         bundle = await extract_omada_config(config)
     elif source.startswith("mikrotik:"):
