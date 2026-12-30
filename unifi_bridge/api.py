@@ -398,19 +398,48 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                     }
                 )
             elif vendor == "opnsense":
-                cfg = OpnsenseConfig.model_validate({**body, "enabled": True})
+                merged = {**body, "enabled": True}
+                if daemon.config.opnsense is not None and merged.get("api_secret") in (REDACTED_SENTINEL, "", None):
+                    merged["api_secret"] = daemon.config.opnsense.api_secret
+                cfg = OpnsenseConfig.model_validate(merged)
                 adapter = OpnsenseAdapter(cfg)
             elif vendor == "pfsense":
-                cfg = PfsenseConfig.model_validate({**body, "enabled": True})
+                merged = {**body, "enabled": True}
+                if daemon.config.pfsense is not None:
+                    if merged.get("api_key") == REDACTED_SENTINEL:
+                        merged["api_key"] = daemon.config.pfsense.api_key
+                    if merged.get("password") == REDACTED_SENTINEL:
+                        merged["password"] = daemon.config.pfsense.password
+                cfg = PfsenseConfig.model_validate(merged)
                 adapter = PfsenseAdapter(cfg)
             elif vendor == "omada":
-                cfg = OmadaConfig.model_validate({**body, "enabled": True})
+                merged = {**body, "enabled": True}
+                if daemon.config.omada is not None:
+                    if merged.get("client_secret") == REDACTED_SENTINEL:
+                        merged["client_secret"] = daemon.config.omada.client_secret
+                    if merged.get("password") == REDACTED_SENTINEL:
+                        merged["password"] = daemon.config.omada.password
+                cfg = OmadaConfig.model_validate(merged)
                 adapter = OmadaAdapter(cfg)
             elif vendor == "mikrotik":
-                cfg = MikrotikDeviceConfig.model_validate(body)
+                merged = dict(body)
+                if merged.get("password") == REDACTED_SENTINEL:
+                    norm_u = str(merged.get("url") or "").strip().rstrip("/")
+                    for existing_mt in daemon.config.mikrotik:
+                        if existing_mt.url.rstrip("/") == norm_u or existing_mt.name == merged.get("name"):
+                            merged["password"] = existing_mt.password
+                            break
+                cfg = MikrotikDeviceConfig.model_validate(merged)
                 adapter = MikrotikAdapter(cfg)
             elif vendor == "fritzbox":
-                cfg = FritzboxDeviceConfig.model_validate(body)
+                merged = dict(body)
+                if merged.get("password") == REDACTED_SENTINEL:
+                    norm_u = str(merged.get("url") or "").strip().rstrip("/")
+                    for existing_fb in daemon.config.fritzbox:
+                        if existing_fb.url.rstrip("/") == norm_u or existing_fb.name == merged.get("name"):
+                            merged["password"] = existing_fb.password
+                            break
+                cfg = FritzboxDeviceConfig.model_validate(merged)
                 adapter = FritzboxAdapter(cfg)
             else:
                 return web.json_response({"error": f"Unsupported vendor: {vendor}"}, status=400)

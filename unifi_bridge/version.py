@@ -840,6 +840,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Richtet UXGPRO Inform-Payload exakt auf UniFis gesetzte Globus-WAN-Ports (Port 3=eth2 WAN1, Port 4=eth3 WAN2) aus und vergibt strikt eindeutige MACs pro Port in ethernet_table & if_table.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=9,
+        build=61,
+        date="2026-12-30",
+        kind="fix",
+        title="Secret-Wiederherstellung (__REDACTED__) für alle Hersteller-Verbindungstests (OPNsense, pfSense, Omada, MikroTik, FRITZ!Box)",
+        changes=(
+            "Behebt den Bug, dass POST /api/test/{opnsense|pfsense|omada|mikrotik|fritzbox} den maskierten Platzhalter '__REDACTED__' statt des gespeicherten Secrets sendete (kein erneutes Eintippen von API-Secrets beim Testen mehr nötig).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.9 (Build 61) — 2026-12-30 · *Fix*
+**Secret-Wiederherstellung (`__REDACTED__`) für alle Hersteller-Verbindungstests**
+- `POST /api/test/{opnsense|pfsense|omada|mikrotik|fritzbox}` stellt gespeicherte Secrets/Passwörter ab sofort automatisch wieder her, wenn die WebUI den maskierten Platzhalter `__REDACTED__` übermittelt — Secrets müssen beim Testen oder erneutem Aufrufen der Einstellungen nie wieder neu eingetippt werden.
+
 ## 1.39.8 (Build 60) — 2026-12-30 · *Fix*
 **Exaktes `UXGPRO` WAN1/WAN2-Alignment (`Port 3=eth2 WAN1`, `Port 4=eth3 WAN2`) mit eindeutigen Port-MACs**
 - Richtet `wan1`/`wan2`, `port_table`, `if_table` und `ethernet_table` exakt auf die von UniFi gesetzten Globus-WAN-Ports (`Port 3 = eth2 = WAN1`, `Port 4 = eth3 = WAN2`) aus und garantiert eindeutige MACs für alle 4 Ports (auch für ungenutzte Ports).
