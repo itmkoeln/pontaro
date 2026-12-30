@@ -2397,9 +2397,18 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       try {
         const res = await fetch("/api/sync", { method: "POST" });
         const data = await res.json();
-        currentStatus = data.status;
-        renderStatus();
-        showToast(`${data.synced_devices} Gerät(e) synchronisiert`, "ok");
+        if (!res.ok) {
+          showToast(data.error || `Sync fehlgeschlagen (HTTP ${res.status})`, "err");
+        } else {
+          currentStatus = data.status;
+          renderStatus();
+          const errs = Object.entries(data.adapter_errors || {});
+          if (errs.length) {
+            showToast(`Sync: ${data.synced_devices} Gerät(e), Fehler: ${errs.map(([k, v]) => `${k}: ${v}`).join(" | ")}`, "err");
+          } else {
+            showToast(`${data.synced_devices} Gerät(e) synchronisiert`, "ok");
+          }
+        }
       } catch (e) {
         showToast(`Sync fehlgeschlagen: ${e.message}`, "err");
       } finally {

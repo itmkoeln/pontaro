@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.11 (Build 63) — 2026-12-30 · *Fix*
+**Robuster Sync-Endpunkt (`POST /api/sync`) mit direkter Adapter-Fehleranzeige**
+- `trigger_sync()` und `POST /api/sync` fangen Fehler pro Adapter sauber ab (kein HTTP `500` mehr) und zeigen die exakte Ursache direkt im WebUI-Toast an.
+
 ## 1.39.10 (Build 62) — 2026-12-30 · *Fix*
 **Stellt volle 4-Port `UXGPRO` `port_table` in UniFi 11.2 wieder her**
 - Entfernt das Überschreiben von `if_table` und `ethernet_table` beim `UXGPRO` (Regression seit `v1.39.3`), sodass UniFi 11.2 wieder alle 4 Ports inkl. Live-Tx/Rx-Zählern und den gesetzten 🌐-WAN-Ports (`Port 3 = WAN1`, `Port 4 = WAN2`) anzeigt.

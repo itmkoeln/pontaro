@@ -318,8 +318,18 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         )
 
     async def handle_sync(_request: web.Request) -> web.Response:
-        count = await daemon.trigger_sync()
-        return web.json_response({"synced_devices": count, "status": daemon.get_status()})
+        try:
+            count = await daemon.trigger_sync()
+            status = daemon.get_status()
+            return web.json_response(
+                {
+                    "synced_devices": count,
+                    "adapter_errors": status.get("adapter_errors", {}),
+                    "status": status,
+                }
+            )
+        except Exception as exc:
+            return web.json_response({"error": f"Sync fehlgeschlagen: {exc}"}, status=502)
 
     async def handle_toggle_device(request: web.Request) -> web.Response:
         raw_mac = request.match_info["mac"]

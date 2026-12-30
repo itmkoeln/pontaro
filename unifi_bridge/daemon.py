@@ -231,10 +231,13 @@ class BridgeDaemon:
         logger.info("UniFi Bridge stopped cleanly")
 
     async def trigger_sync(self) -> int:
-        """Immediately poll all adapters and send UniFi Inform packets."""
+        """Immediately poll all adapters and send UniFi Inform packets (never aborts remaining adapters on error)."""
         total = 0
         for managed in self._adapters:
-            total += await self._sync_adapter_once(managed)
+            try:
+                total += await self._sync_adapter_once(managed)
+            except Exception as exc:
+                logger.error("Manual sync failed for %s: %s", managed.name, exc)
         return total
 
     async def _adapter_loop(self, managed: ManagedAdapter) -> None:

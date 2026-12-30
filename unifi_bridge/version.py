@@ -864,6 +864,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Entfernt das Überschreiben von payload.if_table und payload.ethernet_table beim UXGPRO (Regression aus v1.39.3), sodass UniFi Network 11.2 wieder alle 4 Ports (inkl. Tx/Rx-Zähler & WAN1/WAN2 Globus-Zuordnung auf Port 3 & 4) sauber anzeigt.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=11,
+        build=63,
+        date="2026-12-30",
+        kind="fix",
+        title="Robuster Sync-Endpunkt (POST /api/sync) mit Per-Adapter-Fehleranzeige statt HTTP 500",
+        changes=(
+            "trigger_sync() und POST /api/sync fangen Adapter-Fehler pro Gerät ab, brechen andere Adapter nicht ab und zeigen die exakte Fehlermeldung direkt im WebUI-Toast an.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
