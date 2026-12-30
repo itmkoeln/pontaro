@@ -531,6 +531,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Geräte-Drawer um Reboot-Button & Port-Enable/Disable-Toggle erweitert, Export-Tab um NAT/Port-Forwarding-Editor ergänzt sowie Live-WAN-Sparkline, Auto-Refresh-Pause und Security-Status in der Sidebar.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=31,
+        fix=1,
+        build=38,
+        date="2026-12-30",
+        kind="fix",
+        title="MIT Open-Source-Release-Vorbereitung (LICENSE, Metadaten, Markenrechts-Disclaimer & IPv6-Anonymisierung)",
+        changes=(
+            "Offizielle MIT-Lizenzdatei (LICENSE, Copyright © 2026-2027 Thomas Müller (itm)) sowie Lizenz-/Autor-Metadaten in pyproject.toml ergänzt.",
+            "Markenrechts- und Lizenz-Hinweise in README.md hinzugefügt.",
+            "Test-IPv6-Präfix in tests/test_full_backend_live.py auf das offizielle RFC-3849-Dokumentationspräfix 2001:db8::2/64 anonymisiert.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

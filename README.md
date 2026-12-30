@@ -71,3 +71,18 @@ Endpunkte:
 - `POST /api/test/{opnsense|omada|mikrotik}` — Live-Verbindungstest gegen die echte Hersteller-API
 - `POST /api/sync` — Sofortigen Poll- & Inform-Zyklus auslösen
 - `POST /api/devices/{mac}/adopt-reset` — Persistierten `authkey` eines Geräts zurücksetzen, um eine Neu-Adoption zu erzwingen
+
+---
+
+## Lizenz
+
+Dieses Projekt steht unter der **MIT-Lizenz** — siehe [LICENSE](LICENSE).
+
+Copyright © 2026-2027 Thomas Müller (itm).
+
+## Markenrechts-Hinweis
+
+**UniFi®** ist eine eingetragene Marke von Ubiquiti Inc. **OPNsense®** ist eine Marke von Deciso B.V. **Omada®** ist eine Marke von TP-Link. **MikroTik®** und **RouterOS®** sind eingetragene Marken von SIA Mikrotīkls. **FRITZ!Box®** und **FRITZ!OS®** sind eingetragene Marken der AVM GmbH.
+
+**Pontaro** ist ein unabhängiges Open-Source-Projekt und steht in keinerlei geschäftlicher Verbindung zu den genannten Herstellern.
+

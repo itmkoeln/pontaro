@@ -4,9 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unifi-bridge"
-version = "1.31.0"
-description = "Pontaro — Production UniFi Inform Proxy bridging OPNsense, TP-Link Omada, and MikroTik RouterOS into a UniFi Network Controller"
+version = "1.31.1"
+description = "Pontaro — Production UniFi Inform Proxy bridging OPNsense, TP-Link Omada, MikroTik RouterOS, and AVM FRITZ!Box into a UniFi Network Controller"
 readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Thomas Müller (itm)" },
+]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Networking",
+]
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=43.0.0",

@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.31.1 (Build 38) — 2026-12-30 · *Fix*
+**MIT Open-Source-Release-Vorbereitung (`LICENSE`, Metadaten, Markenrechts-Disclaimer & IPv6-Anonymisierung)**
+- Offizielle `LICENSE`-Datei (MIT, `Copyright (c) 2026-2027 Thomas Müller (itm)`) und `pyproject.toml`-Metadaten ergänzt.
+- Markenrechts-Disclaimer & Lizenzhinweis in `README.md` aufgenommen.
+- Test-IPv6-Präfix in `tests/test_full_backend_live.py` auf RFC-3849 `2001:db8::2/64` anonymisiert.
+
 ## 1.31.0 (Build 37) — 2026-12-30 · *Milestone*
 **UniFi Bandwidth-Profile-Sync & 5 neue WebUI-Prozesse (Clients-Tab, Live-Topologie-SVG, Drawer-Reboot/Port-Toggle, NAT-Export & WAN-Sparkline)**
 - **UniFi Bandwidth-Profile-Sync:** Liest `rest/usergroup` & `rest/user` direkt aus dem UniFi Controller (`POST /api/sync/bandwidth-profiles`) und setzt Client-Bandbreitenlimits live auf MikroTik, Omada & OPNsense durch.
