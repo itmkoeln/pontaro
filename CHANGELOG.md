@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.8 (Build 60) — 2026-12-30 · *Fix*
+**Exaktes `UXGPRO` WAN1/WAN2-Alignment (`Port 3=eth2 WAN1`, `Port 4=eth3 WAN2`) mit eindeutigen Port-MACs**
+- Richtet `wan1`/`wan2`, `port_table`, `if_table` und `ethernet_table` exakt auf die von UniFi gesetzten Globus-WAN-Ports (`Port 3 = eth2 = WAN1`, `Port 4 = eth3 = WAN2`) aus und garantiert eindeutige MACs für alle 4 Ports (auch für ungenutzte Ports).
+
 ## 1.39.7 (Build 59) — 2026-12-30 · *Fix*
 **Fix für leere `UXGPRO` `port_table` nach Re-Adopt, `pfsync0`/`Unassigned`-Filter & CIDR `address`**
 - Entfernt die fehlerhafte `ethernet_table` mit doppelter Fallback-MAC (verhinderte, dass UniFi 11.2 `port_table` übernimmt).

@@ -828,6 +828,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Filtert pfsync0 und 'Unassigned Interface' sauber aus OPNsense-Interfaces heraus und ergänzt das CIDR-Feld 'address' (z. B. 10.0.0.2/24) in network_table.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=8,
+        build=60,
+        date="2026-12-30",
+        kind="fix",
+        title="Exaktes UXGPRO WAN1/WAN2 Port-Alignment (Port 3=eth2 WAN1, Port 4=eth3 WAN2) mit eindeutigen Port-MACs in ethernet_table & if_table",
+        changes=(
+            "Richtet UXGPRO Inform-Payload exakt auf UniFis gesetzte Globus-WAN-Ports (Port 3=eth2 WAN1, Port 4=eth3 WAN2) aus und vergibt strikt eindeutige MACs pro Port in ethernet_table & if_table.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

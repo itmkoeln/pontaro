@@ -268,9 +268,10 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         wan_iface = snapshot.interfaces[0]
     wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
 
-    # UXG Pro 10G-clean layout: Port 1=eth0 (GbE LAN1), Port 2=eth1 (SFP+ 10GbE WAN1),
-    # Port 3=eth2 (GbE LAN2), Port 4=eth3 (SFP+ 10GbE WAN2) — zero GbE/10GbE mismatch!
-    wan1_ifname = "eth1" if is_uxg else (wan_iface.name if wan_iface else "eth0")
+    # Exact UXG Pro layout verified against live UniFi Network 11.2 (ethernet_overrides):
+    #   Port 1 (eth0) = LAN1 (GE), Port 2 (eth1) = LAN2 (SFP+),
+    #   Port 3 (eth2) = WAN1 (GE, 🌐), Port 4 (eth3) = WAN2 (SFP+, 🌐)
+    wan1_ifname = "eth2" if is_uxg else (wan_iface.name if wan_iface else "eth0")
     wan2_ifname = "eth3" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
 
     uptime_stats: dict[str, Any] = {}
@@ -281,7 +282,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.uptime_seconds,
             snapshot.gateway_ip,
             ifname_override=wan1_ifname,
-            port_idx=2 if is_uxg else 1,
+            port_idx=3 if is_uxg else 1,
         )
         payload["wan1"] = wan_block
         # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
@@ -309,18 +310,33 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["uptime_stats"] = uptime_stats
 
     if is_uxg:
-        # UXG Pro 4-port hardware spec: Port 1 & 3 are 1GbE RJ45 (max 1000), Port 2 & 4 are 10GbE SFP+ (max 10000)
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
         port_defs = [
             (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
-            (2, "Port 2 (WAN1 SFP+)", "eth1", "SFP+", True, wan_iface),
-            (3, "Port 3 (LAN2)", "eth2", "GE", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
             (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
         ]
+
+        def _unique_port_mac(base_mac: str, idx: int, used: set[str]) -> str:
+            parts = base_mac.split(":")
+            if len(parts) == 6:
+                last = int(parts[5], 16)
+                for offset in range(1, 255):
+                    cand = ":".join(parts[:5] + [f"{(last + idx + offset) & 0xFF:02x}"])
+                    if cand not in used:
+                        used.add(cand)
+                        return cand
+            return base_mac
+
+        used_macs: set[str] = {i.mac.lower() for _, _, _, _, _, i in port_defs if i is not None and i.mac}
+        uxg_if_table: list[dict[str, Any]] = []
+        uxg_eth_table: list[dict[str, Any]] = []
         for pidx, pname, ifn, media, is_up_port, iface in port_defs:
             max_spd = 10000 if "SFP+" in media else 1000
             eff_spd = min(iface.speed_mbps, max_spd) if iface else 0
+            mac_val = iface.mac if (iface and iface.mac) else _unique_port_mac(snapshot.mac, pidx, used_macs)
             gw_ports.append(
                 {
                     "port_idx": pidx,
@@ -339,41 +355,36 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                     "tx_bytes-r": int(round(iface.tx_bytes_r)) if iface else 0,
                 }
             )
-        payload["port_table"] = gw_ports
-        # Align if_table with UXG Pro canonical Linux ifnames (eth0..eth3) — do NOT send
-        # ethernet_table with duplicate fallback MACs, which causes UniFi 11.2 to drop port_table!
-        uxg_if_table: list[dict[str, Any]] = []
-        for _pidx, _pname, ifn, _media, _is_up_port, iface in port_defs:
-            if iface is None:
-                continue
+            uxg_eth_table.append({"mac": mac_val, "name": ifn, "num_port": 1})
             uxg_if_table.append(
                 {
                     "name": ifn,
-                    "mac": iface.mac,
-                    "ip": iface.ip,
-                    "netmask": iface.netmask or "255.255.255.0",
-                    "up": iface.up,
-                    "enable": True,
-                    "speed": min(iface.speed_mbps, 10000 if "SFP+" in _media else 1000),
-                    "full_duplex": iface.full_duplex,
+                    "mac": mac_val,
+                    "ip": iface.ip if iface else "",
+                    "netmask": (iface.netmask or "255.255.255.0") if iface else "255.255.255.0",
+                    "up": bool(iface and iface.up),
+                    "enable": bool(iface is not None),
+                    "speed": eff_spd,
+                    "full_duplex": iface.full_duplex if iface else True,
                     "num_port": 1,
-                    "rx_bytes": iface.rx_bytes,
-                    "tx_bytes": iface.tx_bytes,
-                    "rx_bytes-r": int(round(iface.rx_bytes_r)),
-                    "tx_bytes-r": int(round(iface.tx_bytes_r)),
-                    "rx_packets": iface.rx_packets,
-                    "tx_packets": iface.tx_packets,
-                    "rx_packets-r": int(round(iface.rx_packets_r)),
-                    "tx_packets-r": int(round(iface.tx_packets_r)),
-                    "rx_errors": iface.rx_errors,
-                    "tx_errors": iface.tx_errors,
-                    "rx_dropped": iface.rx_dropped,
-                    "tx_dropped": iface.tx_dropped,
-                    **({"ipv6": iface.ipv6_addresses} if iface.ipv6_addresses else {}),
+                    "rx_bytes": iface.rx_bytes if iface else 0,
+                    "tx_bytes": iface.tx_bytes if iface else 0,
+                    "rx_bytes-r": int(round(iface.rx_bytes_r)) if iface else 0,
+                    "tx_bytes-r": int(round(iface.tx_bytes_r)) if iface else 0,
+                    "rx_packets": iface.rx_packets if iface else 0,
+                    "tx_packets": iface.tx_packets if iface else 0,
+                    "rx_packets-r": int(round(iface.rx_packets_r)) if iface else 0,
+                    "tx_packets-r": int(round(iface.tx_packets_r)) if iface else 0,
+                    "rx_errors": iface.rx_errors if iface else 0,
+                    "tx_errors": iface.tx_errors if iface else 0,
+                    "rx_dropped": iface.rx_dropped if iface else 0,
+                    "tx_dropped": iface.tx_dropped if iface else 0,
+                    **({"ipv6": iface.ipv6_addresses} if (iface and iface.ipv6_addresses) else {}),
                 }
             )
-        if uxg_if_table:
-            payload["if_table"] = uxg_if_table
+        payload["port_table"] = gw_ports
+        payload["if_table"] = uxg_if_table
+        payload["ethernet_table"] = uxg_eth_table
 
     # Build network_table: LAN interfaces first, followed by WAN1/WAN2 (for UniFi 11.2 Internet Activity)
     def _cidr_addr(ip_str: str, mask_str: str) -> str:
