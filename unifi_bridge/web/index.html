@@ -3115,7 +3115,18 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Import fehlgeschlagen");
         const cls = data.errors > 0 ? "alert-err" : "alert-ok";
-        banner.innerHTML = `<div class="alert ${cls}"><strong>Import abgeschlossen:</strong> ${data.imported} Eintrag/Einträge in UniFi importiert, ${data.errors} Fehler.</div>`;
+        const errLines = [];
+        if (data.results) {
+          for (const [grp, items] of Object.entries(data.results)) {
+            for (const it of (items || [])) {
+              if (it.status === "error") {
+                errLines.push(`<li><strong>${escapeHtml(it.name || it.ssid || it.mac || grp)}:</strong> ${escapeHtml(it.error || "Unbekannter Fehler")}</li>`);
+              }
+            }
+          }
+        }
+        const errHtml = errLines.length ? `<ul style="margin:6px 0 0 18px;font-size:12px;">${errLines.join("")}</ul>` : "";
+        banner.innerHTML = `<div class="alert ${cls}"><strong>Import abgeschlossen:</strong> ${data.imported} Eintrag/Einträge in UniFi importiert, ${data.errors} Fehler.${errHtml}</div>`;
         showToast(`Import fertig: ${data.imported} importiert, ${data.errors} Fehler`, data.errors > 0 ? "err" : "ok");
         await fetchEvents();
       } catch (e) {

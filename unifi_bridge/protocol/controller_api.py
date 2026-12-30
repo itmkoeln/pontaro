@@ -108,6 +108,21 @@ class UnifiControllerApiClient:
             self._authenticated = False
             await self.authenticate()
             resp = await self._http.request(method, url, json=json_body)
+        if resp.status_code == 403 and method.upper() != "GET" and self._config.api_key and self._config.username and self._config.password:
+            # UniFi Network 11.x Integration API keys can be read-only on legacy /rest/ endpoints;
+            # fall back to local Admin session + CSRF token for write operations when configured.
+            self._http.headers.pop("X-API-KEY", None)
+            self._authenticated = False
+            creds = {"username": self._config.username, "password": self._config.password}
+            login_url = "/api/auth/login" if self._is_unifi_os else "/api/login"
+            lresp = await self._http.post(login_url, json=creds)
+            if lresp.status_code == 200:
+                csrf = lresp.headers.get("x-csrf-token") or lresp.headers.get("X-CSRF-Token") or lresp.cookies.get("csrf_token")
+                if csrf:
+                    self._csrf_token = csrf
+                    self._http.headers["X-CSRF-Token"] = csrf
+                self._authenticated = True
+                resp = await self._http.request(method, url, json=json_body)
         if resp.status_code >= 400:
             raise RuntimeError(f"UniFi API {method} {url} failed (HTTP {resp.status_code}): {resp.text[:300]}")
         data = resp.json()

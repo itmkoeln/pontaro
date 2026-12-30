@@ -178,7 +178,10 @@ async def extract_opnsense_config(
                 if subnet and subnet in wan_subnets:
                     continue
                 vlan_tag = _parse_int(cfg.get("vlan_tag")) or None
-                if desc.lower() not in seen_names and (subnet or vlan_tag):
+                # Skip untagged native LAN (no VLAN ID) — UniFi 'vlan-only' requires VLAN 1-4094 and native LAN is already 'Default'
+                if not vlan_tag:
+                    continue
+                if desc.lower() not in seen_names:
                     seen_names.add(desc.lower())
                     networks.append(
                         ImportedNetwork(
@@ -639,6 +642,12 @@ async def apply_import(
                         "purpose": "wan",
                         "wan_networkgroup": net.wan_networkgroup or ("WAN2" if net.purpose == "wan2" else "WAN"),
                         "wan_type": net.wan_type or "dhcp",
+                        "wan_type_v6": "disabled",
+                        "wan_dns_preference": "auto",
+                        "wan_provider_capabilities": {
+                            "download_kilobits_per_second": 1000000,
+                            "upload_kilobits_per_second": 1000000,
+                        },
                         "enabled": True,
                     }
                     if net.wan_type == "static" and net.wan_ip:

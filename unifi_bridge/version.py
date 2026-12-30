@@ -739,6 +739,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Automatische Client-Deduplizierung: Gateway ARP-Tabellen filtern MACs heraus, die bereits aktiv als WLAN-Client an einem AP hängen.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=1,
+        build=53,
+        date="2026-12-30",
+        kind="fix",
+        title="Detaillierte Import-Fehleranzeige, UniFi-11.2 Write-Fallback (403 -> Admin-Session) & WAN-Import-Payload",
+        changes=(
+            "WebUI-Importer zeigt jetzt die exakte UniFi-Fehlermeldung pro Eintrag an statt nur der Fehleranzahl.",
+            "UnifiControllerApiClient fällt bei HTTP 403 auf Schreib-Endpunkten automatisch von X-API-KEY auf lokale Admin-Session + CSRF-Token zurück (falls Benutzername/Passwort eingetragen sind).",
+            "OPNsense-Importer überspringt untagged Default-LANs ohne VLAN-ID (vermeidet UniFi vlan-only-Fehler) und ergänzt Pflichtfelder für UniFi 11.2 WAN-Netzwerke (wan_type_v6, wan_dns_preference, wan_provider_capabilities).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

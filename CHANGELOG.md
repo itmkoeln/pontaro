@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.1 (Build 53) — 2026-12-30 · *Fix*
+**Detaillierte Import-Fehleranzeige, UniFi-11.2 Write-Fallback (`403` → Admin-Session) & WAN-Import-Payload**
+- **Exakte Fehler pro Eintrag:** Der WebUI-Importer listet jetzt direkt jede einzelne UniFi-Fehlermeldung unter dem Ergebnisbanner auf.
+- **UniFi 11.2 Write-Fallback:** Bei `HTTP 403` auf Schreib-Endpunkten mit `X-API-KEY` wechselt `UnifiControllerApiClient` automatisch auf lokale Admin-Session + `X-CSRF-Token` (sofern Benutzername & Passwort gepflegt sind).
+- **Sauberer WAN- & VLAN-Import:** Ergänzt UniFi-11.2-WAN-Pflichtfelder (`wan_type_v6`, `wan_dns_preference`, `wan_provider_capabilities`) und überspringt untagged Default-LANs ohne VLAN-ID.
+
 ## 1.39.0 (Build 52) — 2026-12-30 · *Milestone*
 **OPNsense × UniFi Live-Härtung: Dual-WAN Failover, Client-Deduplizierung, UniFi-API-Live-Test & Persistente Ziel-Firmware**
 - **UniFi Management API Diagnose & 1-Klick-Test:** `controller_url` ergänzt fehlendes `https://` automatisch, zeigt bei Verbindungsfehlern exakt die versuchte URL + Port an und bietet im UniFi-Tab jetzt den Button **„UniFi Management API testen“** (`POST /api/test/unifi`).
