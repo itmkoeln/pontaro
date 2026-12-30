@@ -990,6 +990,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Daemon spiegelt öffentliche IPv4/IPv6, Provider/ASN & Leitungs-Telemetrie (DSL/Fiber/5G) der FRITZ!Boxen automatisch in WAN1/WAN2 des aktiven Gateways (OPNsense/pfSense), ohne UniFis 1-Gateway-pro-Site-Limit zu verletzen.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=1,
+        build=73,
+        date="2026-12-30",
+        kind="fix",
+        title="FRITZ!Box PPPoE-Fallback für öffentliche IPv4/IPv6 & direktes Spiegeln der öffentlichen IPv4 in Gateway WAN1/WAN2",
+        changes=(
+            "Fragt WANPPPConnection:1 zuverlässig ab, wenn WANIPConnection:1 eine leere Adresse oder '0.0.0.0' / '::' liefert (z. B. Telekom Glasfaser/DSL PPPoE auf 5690 Pro).",
+            "Spiegelt die echte öffentliche IPv4 der FRITZ!Box jetzt direkt in target_iface.ip des Gateways (wan1.ip / wan2.ip / port_table), sodass UniFi die öffentlichen Adressen in der Internet-Ansicht direkt anzeigt.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

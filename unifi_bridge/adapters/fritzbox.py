@@ -468,29 +468,37 @@ class FritzboxAdapter(VendorAdapter):
             "/upnp/control/wanipconnection1",
             "urn:dslforum-org:service:WANIPConnection:1",
             "GetExternalIPAddress",
-        ) or await self._try_soap_call(
-            "/upnp/control/wanpppconnection1",
-            "urn:dslforum-org:service:WANPPPConnection:1",
-            "GetExternalIPAddress",
         ) or {}
+        if not str(wan_ip_res.get("NewExternalIPAddress") or "").strip().replace("0.0.0.0", ""):
+            wan_ip_res = await self._try_soap_call(
+                "/upnp/control/wanpppconnection1",
+                "urn:dslforum-org:service:WANPPPConnection:1",
+                "GetExternalIPAddress",
+            ) or wan_ip_res
+
         wan_ipv6_res = await self._try_soap_call(
             "/upnp/control/wanipconnection1",
             "urn:dslforum-org:service:WANIPConnection:1",
             "X_AVM_DE_GetExternalIPv6Address",
-        ) or await self._try_soap_call(
-            "/upnp/control/wanpppconnection1",
-            "urn:dslforum-org:service:WANPPPConnection:1",
-            "X_AVM_DE_GetExternalIPv6Address",
         ) or {}
+        if not str(wan_ipv6_res.get("NewExternalIPv6Address") or "").strip().replace("::", ""):
+            wan_ipv6_res = await self._try_soap_call(
+                "/upnp/control/wanpppconnection1",
+                "urn:dslforum-org:service:WANPPPConnection:1",
+                "X_AVM_DE_GetExternalIPv6Address",
+            ) or wan_ipv6_res
+
         wan_ipv6_prefix_res = await self._try_soap_call(
             "/upnp/control/wanipconnection1",
             "urn:dslforum-org:service:WANIPConnection:1",
             "X_AVM_DE_GetIPv6Prefix",
-        ) or await self._try_soap_call(
-            "/upnp/control/wanpppconnection1",
-            "urn:dslforum-org:service:WANPPPConnection:1",
-            "X_AVM_DE_GetIPv6Prefix",
         ) or {}
+        if not str(wan_ipv6_prefix_res.get("NewIPv6Prefix") or "").strip().replace("::", ""):
+            wan_ipv6_prefix_res = await self._try_soap_call(
+                "/upnp/control/wanpppconnection1",
+                "urn:dslforum-org:service:WANPPPConnection:1",
+                "X_AVM_DE_GetIPv6Prefix",
+            ) or wan_ipv6_prefix_res
         ext_ipv6_list: list[str] = []
         raw_v6 = str(wan_ipv6_res.get("NewExternalIPv6Address") or "").strip()
         if raw_v6 and raw_v6 != "::":

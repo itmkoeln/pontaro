@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.1 (Build 73) — 2026-12-30 · *Fix*
+**FRITZ!Box PPPoE-Fallback (`0.0.0.0`/`::`) & direktes Spiegeln der öffentlichen IPv4 in Gateway WAN1/WAN2**
+- Fragt `WANPPPConnection:1` jetzt auch dann ab, wenn `WANIPConnection:1` `0.0.0.0` oder `::` liefert (wichtig für Telekom PPPoE auf der 5690 Pro).
+- Spiegelt die öffentliche IPv4 der FRITZ!Box jetzt direkt in `wan1.ip` / `wan2.ip` / `port_table` des Gateways (statt nur in `geo_info.address`).
+
 ## 1.41.0 (Build 72) — 2026-12-30 · *Milestone*
 **AVM FRITZ!Box Hybrid-Modus (AP / Gateway / Switch / Nur-WAN-Feed) + Gateway WAN1/WAN2 IPv4/IPv6 Mirroring**
 - FRITZ!Box TR-064 liest jetzt zusätzlich zur öffentlichen IPv4 auch die echte öffentliche IPv6-Adresse & das IPv6-Präfix (`X_AVM_DE_GetExternalIPv6Address` / `X_AVM_DE_GetIPv6Prefix`) sowie Live-GeoIP/ASN-Providerdaten aus.

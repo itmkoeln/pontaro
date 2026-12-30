@@ -522,6 +522,8 @@ class BridgeDaemon:
                     None,
                 )
                 if fb_wan is not None and target_iface is not None:
+                    if ip_fam in ("both", "ipv4") and fb_wan.ip and fb_wan.ip != fb_snap.ip and fb_wan.ip != "0.0.0.0":
+                        target_iface.ip = fb_wan.ip
                     if ip_fam in ("both", "ipv6") and fb_wan.ipv6_addresses:
                         target_iface.ipv6_addresses = list(fb_wan.ipv6_addresses)
                 if ip_fam in ("both", "ipv4") and fb_geo is not None:
