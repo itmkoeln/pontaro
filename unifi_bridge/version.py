@@ -950,6 +950,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Ergänzt gateways, dns, is_uplink, latency, drops & uptime direkt in if_table (eth2/eth3) sowie wan1/wan2, ergänzt time_period & alerting_monitors in uptime_stats und meldet last_wan_interfaces/last_wan_status für den grünen Online-Status in UniFi Network 11.2.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=40,
+        fix=0,
+        build=70,
+        date="2026-12-30",
+        kind="milestone",
+        title="WAN ISP / Provider-Erkennung & GeoIP/ASN-Attribution (geo_info & active_geo_info für WAN1 & WAN2)",
+        changes=(
+            "Automatische GeoIP/ASN-Erkennung (ipwho.is, 6h-Cache) für öffentliche WAN-IPs bzw. das aktive Default-WAN1 sowie optionale öffentliche IP / DynDNS-Hostnamen je WAN hinter NAT.",
+            "Konfigurierbare ISP-/Provider-Felder für WAN1 & WAN2 in der OPNsense-WebUI (inkl. automatischer DACH-ASN-Zuordnung z. B. Telekom AS3320 / O2 AS6805 / Vodafone AS3209 für UniFi-Provider-Icons).",
+            "Überträgt geo_info & active_geo_info sowie wan1/wan2 isp_name & isp_organization direkt im UniFi Inform-Payload.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

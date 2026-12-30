@@ -278,6 +278,23 @@ class PortForwardRule:
 
 
 @dataclass
+class WanGeoInfo:
+    """ISP / GeoIP attribution for a WAN uplink (UniFi geo_info / active_geo_info)."""
+
+    address: str = ""
+    isp_name: str = ""
+    isp_organization: str = ""
+    asn: int | None = None
+    city: str = ""
+    region: str = ""
+    country_code: str = ""
+    country_name: str = ""
+    latitude: float | None = None
+    longitude: float | None = None
+    timezone: str = ""
+
+
+@dataclass
 class DeviceSnapshot:
     vendor: str  # "opnsense" | "omada" | "mikrotik" | "fritzbox"
     device_id: str  # Stable vendor-internal ID
@@ -300,6 +317,7 @@ class DeviceSnapshot:
     uplink: UplinkInfo | None = None
     gateway_health: GatewayHealth | None = None
     gateway_health_wan2: GatewayHealth | None = None
+    wan_geo_info: dict[str, WanGeoInfo] = field(default_factory=dict)
     vpn_tunnels: list[VpnTunnelInfo] = field(default_factory=list)
     speedtest: SpeedtestResult | None = None
     line_telemetry: LineTelemetry | None = None

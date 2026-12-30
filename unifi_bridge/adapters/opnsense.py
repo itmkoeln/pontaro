@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import re
+import socket
 import time
 from typing import Any
 from urllib.parse import urlparse
@@ -23,6 +25,7 @@ from unifi_bridge.adapters.base import (
     UpdateStatus,
     VendorAdapter,
     VpnTunnelInfo,
+    WanGeoInfo,
 )
 from unifi_bridge.config import OpnsenseConfig, normalize_mac
 
@@ -121,6 +124,8 @@ class OpnsenseAdapter(VendorAdapter):
         self._any_http_ok: bool = False
         # Tracks (monotonic_ts, rx_bytes, tx_bytes, rx_packets, tx_packets) per interface for real rate graphs
         self._prev_if_counters: dict[str, tuple[float, int, int, int, int]] = {}
+        # Cached (monotonic_ts, WanGeoInfo) per cache key ("WAN:<ip>" / "WAN2:<ip>") with 6h TTL
+        self._geo_cache: dict[str, tuple[float, WanGeoInfo]] = {}
 
     async def close(self) -> None:
         if self._owns_client:
@@ -445,6 +450,8 @@ class OpnsenseAdapter(VendorAdapter):
                 )
             )
 
+        wan_geo_info = await self._resolve_all_wan_geo(interfaces)
+
         snapshot = DeviceSnapshot(
             vendor=self.vendor_name,
             device_id=f"opnsense:{primary_mac}",
@@ -472,11 +479,156 @@ class OpnsenseAdapter(VendorAdapter):
             arp_table=arp_table,
             gateway_health=gateway_health,
             gateway_health_wan2=gateway_health_wan2,
+            wan_geo_info=wan_geo_info,
             vpn_tunnels=vpn_tunnels,
             speedtest=speedtest,
             port_forwards=port_forwards,
         )
         return [snapshot]
+
+    @staticmethod
+    def _is_public_ipv4(ip_str: str) -> bool:
+        if not ip_str:
+            return False
+        try:
+            addr = ipaddress.ip_address(ip_str.strip())
+            return addr.version == 4 and addr.is_global
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _infer_known_isp_meta(isp_name: str) -> tuple[int | None, str, str]:
+        """Return well-known (asn, country_code, country_name) for common DACH ISPs when behind NAT."""
+        low = isp_name.lower()
+        if "telekom" in low or "dtag" in low:
+            return 3320, "DE", "Germany"
+        if "o2" in low or "telefonica" in low or "telefónica" in low:
+            return 6805, "DE", "Germany"
+        if "vodafone" in low or "kabel deutschland" in low or "unitymedia" in low:
+            return 3209, "DE", "Germany"
+        if "1&1" in low or "1und1" in low or "versatel" in low:
+            return 8881, "DE", "Germany"
+        if "deutsche glasfaser" in low:
+            return 60294, "DE", "Germany"
+        if "netcologne" in low:
+            return 8422, "DE", "Germany"
+        if "starlink" in low:
+            return 14593, "DE", "Germany"
+        if "swisscom" in low:
+            return 3303, "CH", "Switzerland"
+        if "a1" in low and "telekom" in low:
+            return 8447, "AT", "Austria"
+        return None, "", ""
+
+    async def _resolve_host_to_ip(self, host_or_ip: str) -> str:
+        raw = host_or_ip.strip()
+        if not raw:
+            return ""
+        try:
+            ipaddress.ip_address(raw)
+            return raw
+        except ValueError:
+            pass
+        try:
+            return await asyncio.to_thread(socket.gethostbyname, raw)
+        except Exception as exc:
+            logger.debug("DNS resolution failed for %s: %s", raw, exc)
+            return ""
+
+    async def _lookup_geoip(self, target_ip: str | None) -> WanGeoInfo | None:
+        cache_key = f"geo:{target_ip or 'self'}"
+        now = time.monotonic()
+        cached = self._geo_cache.get(cache_key)
+        if cached is not None and (now - cached[0]) < 21600.0:  # 6h TTL
+            return cached[1]
+        if not self._owns_client:
+            # Skip external internet lookups in injected mock/unit-test clients
+            return None
+        url = f"https://ipwho.is/{target_ip}" if target_ip else "https://ipwho.is/"
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(4.0)) as client:
+                resp = await client.get(url)
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+                if not isinstance(data, dict) or data.get("success") is False:
+                    return None
+                conn = data.get("connection") or {}
+                tz = data.get("timezone") or {}
+                info = WanGeoInfo(
+                    address=str(data.get("ip") or target_ip or ""),
+                    isp_name=str(conn.get("isp") or conn.get("org") or ""),
+                    isp_organization=str(conn.get("org") or conn.get("isp") or ""),
+                    asn=_parse_int(conn.get("asn")) or None,
+                    city=str(data.get("city") or ""),
+                    region=str(data.get("region") or ""),
+                    country_code=str(data.get("country_code") or ""),
+                    country_name=str(data.get("country") or ""),
+                    latitude=float(data["latitude"]) if data.get("latitude") is not None else None,
+                    longitude=float(data["longitude"]) if data.get("longitude") is not None else None,
+                    timezone=str(tz.get("id") or "") if isinstance(tz, dict) else str(tz or ""),
+                )
+                self._geo_cache[cache_key] = (now, info)
+                return info
+        except Exception as exc:
+            logger.debug("GeoIP lookup (%s) skipped: %s", url, exc)
+            return None
+
+    async def _resolve_all_wan_geo(self, interfaces: list[InterfaceInfo]) -> dict[str, WanGeoInfo]:
+        result: dict[str, WanGeoInfo] = {}
+        wan1 = next((i for i in interfaces if i.is_wan), None)
+        wan2 = next((i for i in interfaces if i.is_wan2), None)
+
+        specs = [
+            ("WAN", wan1, self._config.wan1_public_ip, self._config.wan1_isp_name, True),
+            ("WAN2", wan2, self._config.wan2_public_ip, self._config.wan2_isp_name, False),
+        ]
+        for key, iface, pub_override, isp_override, allow_self_lookup in specs:
+            if iface is None and not isp_override and not pub_override:
+                continue
+            geo: WanGeoInfo | None = None
+            target_ip = ""
+            if pub_override:
+                target_ip = await self._resolve_host_to_ip(pub_override)
+            elif iface and self._is_public_ipv4(iface.ip):
+                target_ip = iface.ip
+
+            if self._config.auto_isp_lookup:
+                if target_ip and self._is_public_ipv4(target_ip):
+                    geo = await self._lookup_geoip(target_ip)
+                elif allow_self_lookup and iface is not None:
+                    geo = await self._lookup_geoip(None)
+
+            if geo is None and isp_override:
+                asn, cc, cname = self._infer_known_isp_meta(isp_override)
+                geo = WanGeoInfo(
+                    address=target_ip or (iface.ip if iface else ""),
+                    isp_name=isp_override.strip(),
+                    isp_organization=isp_override.strip(),
+                    asn=asn,
+                    country_code=cc,
+                    country_name=cname,
+                )
+            elif geo is not None and isp_override:
+                asn, cc, cname = self._infer_known_isp_meta(isp_override)
+                geo = WanGeoInfo(
+                    address=geo.address or target_ip or (iface.ip if iface else ""),
+                    isp_name=isp_override.strip(),
+                    isp_organization=isp_override.strip(),
+                    asn=geo.asn or asn,
+                    city=geo.city,
+                    region=geo.region,
+                    country_code=geo.country_code or cc,
+                    country_name=geo.country_name or cname,
+                    latitude=geo.latitude,
+                    longitude=geo.longitude,
+                    timezone=geo.timezone,
+                )
+
+            if geo is not None and geo.isp_name:
+                result[key] = geo
+
+        return result
 
     @staticmethod
     def _to_gateway_health(item: dict[str, Any]) -> GatewayHealth:

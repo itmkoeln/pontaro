@@ -198,6 +198,26 @@ class OpnsenseConfig(BaseModel):
         default="failover",
         description="Dual-WAN mode: 'failover' (active/backup via dpinger) or 'load_balance' (combined throughput)",
     )
+    wan1_isp_name: str | None = Field(
+        default=None,
+        description="Optional WAN1 ISP/provider name for UniFi Internet view (e.g. 'Deutsche Telekom AG')",
+    )
+    wan2_isp_name: str | None = Field(
+        default=None,
+        description="Optional WAN2 ISP/provider name for UniFi Internet view (e.g. 'O2 Deutschland')",
+    )
+    wan1_public_ip: str | None = Field(
+        default=None,
+        description="Optional WAN1 public IPv4 or DynDNS hostname for live GeoIP/ASN lookup behind NAT",
+    )
+    wan2_public_ip: str | None = Field(
+        default=None,
+        description="Optional WAN2 public IPv4 or DynDNS hostname for live GeoIP/ASN lookup behind NAT",
+    )
+    auto_isp_lookup: bool = Field(
+        default=True,
+        description="Resolve real ISP/ASN/GeoIP via ipwho.is (cached 6h) for public WAN IPs or active default WAN1",
+    )
     block_alias: str = Field(
         default="unifi_bridge_blocked",
         description="OPNsense firewall alias name used for client blocking",

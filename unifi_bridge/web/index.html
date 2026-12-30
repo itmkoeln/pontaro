@@ -1217,6 +1217,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
           <div class="field"><label>API Secret</label><input id="opn-secret" type="password" autocomplete="new-password" /></div>
           <div class="field"><label>WAN1 Interface</label><input id="opn-wan" type="text" placeholder="wan" /></div>
           <div class="field"><label>WAN2 Interface (Dual-WAN, z. B. opt1)</label><input id="opn-wan2" type="text" placeholder="opt1 (optional)" /></div>
+          <div class="field"><label>ISP / Provider WAN1 (optional, leer = Auto)</label><input id="opn-wan1-isp" type="text" placeholder="z. B. Deutsche Telekom AG" /></div>
+          <div class="field"><label>ISP / Provider WAN2 (optional)</label><input id="opn-wan2-isp" type="text" placeholder="z. B. O2 Deutschland" /></div>
+          <div class="field"><label>Öffentliche IP / DynDNS WAN1 (optional)</label><input id="opn-wan1-pubip" type="text" placeholder="Auto oder z. B. wan1.domain.de" /></div>
+          <div class="field"><label>Öffentliche IP / DynDNS WAN2 (optional)</label><input id="opn-wan2-pubip" type="text" placeholder="optional, z. B. wan2.domain.de" /></div>
           <div class="field">
             <label>UniFi Gateway Modell</label>
             <select id="opn-model">
@@ -2458,6 +2462,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       document.getElementById("opn-secret").value = opn.api_secret || "";
       document.getElementById("opn-wan").value = opn.wan_interface || "wan";
       document.getElementById("opn-wan2").value = opn.wan2_interface || "";
+      document.getElementById("opn-wan1-isp").value = opn.wan1_isp_name || "";
+      document.getElementById("opn-wan2-isp").value = opn.wan2_isp_name || "";
+      document.getElementById("opn-wan1-pubip").value = opn.wan1_public_ip || "";
+      document.getElementById("opn-wan2-pubip").value = opn.wan2_public_ip || "";
       document.getElementById("opn-model").value = opn.unifi_model || "UXGPRO";
       document.getElementById("opn-alias").value = opn.block_alias || "unifi_bridge_blocked";
       document.getElementById("opn-mac").value = opn.mac || "";
@@ -2744,6 +2752,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
         api_secret: document.getElementById("opn-secret").value.trim(),
         wan_interface: document.getElementById("opn-wan").value.trim() || "wan",
         wan2_interface: document.getElementById("opn-wan2").value.trim() || null,
+        wan1_isp_name: document.getElementById("opn-wan1-isp").value.trim() || null,
+        wan2_isp_name: document.getElementById("opn-wan2-isp").value.trim() || null,
+        wan1_public_ip: document.getElementById("opn-wan1-pubip").value.trim() || null,
+        wan2_public_ip: document.getElementById("opn-wan2-pubip").value.trim() || null,
         unifi_model: document.getElementById("opn-model").value,
         block_alias: document.getElementById("opn-alias").value.trim() || "unifi_bridge_blocked",
         poll_interval_seconds: parseInt(document.getElementById("opn-poll").value, 10) || 15,

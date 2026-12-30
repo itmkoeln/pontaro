@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.39.17 (Build ")
+        assert cl_data["current"]["display"].startswith("1.40.0 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -423,5 +423,17 @@ async def test_v1371_configurable_ip_allowlist_and_proxy_headers(tmp_path: Path)
     assert p_learned["version"] == "4.0.20"
     p_raw = build_inform_payload(gw_snap, st, "http://10.11.0.251:8080/inform", align_unifi_firmware_version=False)
     assert p_raw["version"] == "26.7.11"
+
+    # 7. WAN ISP / GeoIP attribution in Inform payload (WAN + WAN2)
+    from unifi_bridge.adapters.base import WanGeoInfo
+    gw_snap.wan_geo_info = {
+        "WAN": WanGeoInfo(address="80.150.1.1", isp_name="Deutsche Telekom AG", asn=3320, country_code="DE"),
+        "WAN2": WanGeoInfo(address="77.10.1.1", isp_name="O2 Deutschland", asn=6805, country_code="DE"),
+    }
+    p_geo = build_inform_payload(gw_snap, st, "http://10.11.0.251:8080/inform")
+    assert p_geo["active_geo_info"]["WAN"]["isp_name"] == "Deutsche Telekom AG"
+    assert p_geo["active_geo_info"]["WAN"]["asn"] == 3320
+    assert p_geo["active_geo_info"]["WAN2"]["isp_name"] == "O2 Deutschland"
+    assert p_geo["active_geo_info"]["WAN2"]["asn"] == 6805
 
     await daemon.stop()

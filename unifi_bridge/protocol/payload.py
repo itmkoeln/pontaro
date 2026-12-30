@@ -336,6 +336,40 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["last_wan_interfaces"] = last_wan_ifaces
         payload["last_wan_status"] = last_wan_status
 
+    if snapshot.wan_geo_info:
+        geo_map: dict[str, dict[str, Any]] = {}
+        for geo_key, g in snapshot.wan_geo_info.items():
+            entry: dict[str, Any] = {
+                "address": g.address,
+                "isp_name": g.isp_name,
+                "isp_organization": g.isp_organization or g.isp_name,
+            }
+            if g.asn is not None:
+                entry["asn"] = g.asn
+            if g.city:
+                entry["city"] = g.city
+            if g.region:
+                entry["region"] = g.region
+            if g.country_code:
+                entry["country_code"] = g.country_code
+            if g.country_name:
+                entry["country_name"] = g.country_name
+            if g.latitude is not None:
+                entry["latitude"] = g.latitude
+            if g.longitude is not None:
+                entry["longitude"] = g.longitude
+            if g.timezone:
+                entry["timezone"] = g.timezone
+            geo_map[geo_key] = entry
+        payload["geo_info"] = geo_map
+        payload["active_geo_info"] = geo_map
+        if "WAN" in geo_map and isinstance(payload.get("wan1"), dict):
+            payload["wan1"]["isp_name"] = geo_map["WAN"]["isp_name"]
+            payload["wan1"]["isp_organization"] = geo_map["WAN"]["isp_organization"]
+        if "WAN2" in geo_map and isinstance(payload.get("wan2"), dict):
+            payload["wan2"]["isp_name"] = geo_map["WAN2"]["isp_name"]
+            payload["wan2"]["isp_organization"] = geo_map["WAN2"]["isp_organization"]
+
     if is_uxg:
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
