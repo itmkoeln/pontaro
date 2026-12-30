@@ -571,6 +571,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Neuer vollbreiter Activity-SVG-Graph (Download in Blau #3898ff, Upload in Lila #a87ffb) sowie die UniFi-typische WiFi-Signal-Density-Leiste (-90 bis -30 dBm).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=34,
+        fix=0,
+        build=41,
+        date="2026-12-30",
+        kind="milestone",
+        title="Interaktiver Guided Setup Assistent (7 Schritte mit Live-Checklisten & Kopierbefehlen)",
+        changes=(
+            "Neuer 7-Schritte Guided Setup Assistent direkt in der WebUI (UniFi Controller, OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, AVM FRITZ!Box, Abschluss & Adoption).",
+            "Zeigt exakt, was im jeweiligen Zielsystem eingestellt werden muss (inkl. 1-Klick-Kopierbefehlen für MikroTik RouterOS & pfSense, Live-Verbindungstests pro Schritt und direktem Hot-Reload + Sync).",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

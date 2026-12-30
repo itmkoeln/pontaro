@@ -472,6 +472,42 @@
     .toast.ok { border-color: var(--success); }
     .toast.err { border-color: var(--danger); }
 
+    /* Guided Setup Wizard (UniFi 11.2 Style) */
+    .wiz-stepper {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px;
+      padding: 10px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .wiz-step-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 11px; border-radius: 6px; border: 1px solid transparent;
+      background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .wiz-step-btn:hover { background: #1c1e26; color: var(--text); }
+    .wiz-step-btn.active { background: rgba(0, 111, 255, 0.16); border-color: #006fff; color: #3898ff; }
+    .wiz-step-num {
+      width: 19px; height: 19px; border-radius: 50%; background: #232630; color: #cbd5e1;
+      font-size: 10.5px; font-weight: 700; display: grid; place-items: center;
+    }
+    .wiz-step-btn.active .wiz-step-num { background: #006fff; color: #fff; }
+    .wiz-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
+    .wiz-guide {
+      background: #12141a; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+    }
+    .wiz-guide h3 { margin: 0 0 10px; font-size: 14px; color: #3898ff; }
+    .wiz-guide ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: #cbd5e1; font-size: 12.5px; line-height: 1.5; }
+    .wiz-code {
+      position: relative; background: #090a0d; border: 1px solid var(--border); border-radius: 6px;
+      padding: 10px 12px; margin-top: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px; color: #93c5fd; white-space: pre-wrap; word-break: break-all;
+    }
+    .wiz-pane { display: none; }
+    .wiz-pane.active { display: block; }
+    .wiz-nav-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    @media (max-width: 920px) { .wiz-grid { grid-template-columns: 1fr; } }
+
     @media (max-width: 960px) {
       .unifi-dash-grid { grid-template-columns: 1fr; }
     }
@@ -508,6 +544,9 @@
     <button class="nav-btn active" data-tab="devices" title="Dashboard & UniFi Geräte">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-3"/><circle cx="12" cy="12" r="1.5"/></svg>
       <span class="rail-badge" id="nav-dev-count">0</span>
+    </button>
+    <button class="nav-btn" data-tab="wizard" title="Guided Setup Assistent — Schritt-für-Schritt Einrichtung">
+      <svg viewBox="0 0 24 24"><path d="M15 4l5 5-11 11H4v-5L15 4z"/><path d="M13 6l5 5"/><path d="M4 20h16"/></svg>
     </button>
     <button class="nav-btn" data-tab="topology" title="Live-Topologie">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M12 7.5v4.5M12 12l-6 4.5M12 12l6 4.5"/></svg>
@@ -569,8 +608,16 @@
           <p>Steuere pro Gerät live, welche OPNsense-, Omada- und MikroTik-Komponenten an den UniFi Controller melden.</p>
         </div>
         <div class="actions">
+          <button class="btn" onclick="openWizard(1)">Setup-Assistent</button>
           <button class="btn" id="btn-refresh-toggle" onclick="toggleAutoRefresh()">Auto-Refresh: AN</button>
           <button class="btn btn-primary" id="btn-sync-now">Jetzt synchronisieren</button>
+        </div>
+      </div>
+
+      <div id="wizard-onboarding-banner" style="display:none;" class="alert alert-ok" >
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span><strong>Noch kein Gerät angebunden:</strong> Der <strong>Guided Setup Assistent</strong> zeigt dir Schritt für Schritt, was du in UniFi, OPNsense, pfSense, Omada, MikroTik &amp; FRITZ!Box einstellen musst.</span>
+          <button class="btn btn-primary btn-sm" onclick="openWizard(1)">Setup-Assistent starten</button>
         </div>
       </div>
 
@@ -656,6 +703,234 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 1A: GUIDED SETUP ASSISTANT -->
+    <section id="tab-wizard" class="tab-panel">
+      <div class="topbar">
+        <div>
+          <h2>Guided Setup Assistent</h2>
+          <p>Schritt-für-Schritt-Einrichtung aller Systeme — inklusive genauer Checkliste, was du im jeweiligen Gerät einstellen musst.</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="wizardSaveAndSync()">Alles speichern &amp; synchronisieren</button>
+        </div>
+      </div>
+
+      <div class="wiz-stepper" id="wiz-stepper">
+        <button class="wiz-step-btn active" data-step="1" onclick="goWizardStep(1)"><span class="wiz-step-num">1</span>UniFi Controller</button>
+        <button class="wiz-step-btn" data-step="2" onclick="goWizardStep(2)"><span class="wiz-step-num">2</span>OPNsense</button>
+        <button class="wiz-step-btn" data-step="3" onclick="goWizardStep(3)"><span class="wiz-step-num">3</span>pfSense</button>
+        <button class="wiz-step-btn" data-step="4" onclick="goWizardStep(4)"><span class="wiz-step-num">4</span>TP-Link Omada</button>
+        <button class="wiz-step-btn" data-step="5" onclick="goWizardStep(5)"><span class="wiz-step-num">5</span>MikroTik RouterOS</button>
+        <button class="wiz-step-btn" data-step="6" onclick="goWizardStep(6)"><span class="wiz-step-num">6</span>AVM FRITZ!Box</button>
+        <button class="wiz-step-btn" data-step="7" onclick="goWizardStep(7)"><span class="wiz-step-num">7</span>Abschluss &amp; Adoption</button>
+      </div>
+
+      <!-- STEP 1: UNIFI -->
+      <div class="wiz-pane active" id="wiz-step-1">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich im UniFi Controller einstellen?</h3>
+            <ol>
+              <li><strong>Inform-URL ermitteln:</strong> Standard ist <code>http://&lt;UniFi-Controller-IP&gt;:8080/inform</code> (bei dir z. B. <code>http://10.11.0.251:8080/inform</code>).</li>
+              <li><strong>Port freigeben:</strong> Stelle sicher, dass Pontaro deinen UniFi Controller auf <strong>TCP Port 8080</strong> (Inform) erreichen kann.</li>
+              <li><strong>Optional (für Config-Import/Export &amp; Bandwidth-Profile):</strong> Im UniFi Controller unter <em>Einstellungen → Control Plane → Integrations</em> einen <strong>API Key</strong> erstellen (oder lokalen Admin-User verwenden) und die Management-URL (z. B. <code>https://10.11.0.251</code>) eintragen.</li>
+              <li><strong>Firmware-Updates:</strong> Aktiviere den Update-Schalter nur, wenn Klicks auf den UniFi „Update“-Button echte Hersteller-Updates auslösen sollen.</li>
+            </ol>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header"><h3>1. UniFi Ziel konfigurieren</h3></div>
+            <div class="form-grid">
+              <div class="field"><label>UniFi Inform URL *</label><input id="wiz-unifi-inform" type="text" placeholder="http://10.11.0.251:8080/inform" /></div>
+              <div class="field"><label>Controller Management URL (optional)</label><input id="wiz-unifi-ctrl" type="text" placeholder="https://10.11.0.251" /></div>
+              <div class="field"><label>Site-Name</label><input id="wiz-unifi-site" type="text" value="default" /></div>
+              <div class="field"><label>UniFi API Key (X-API-KEY, optional)</label><input id="wiz-unifi-key" type="password" placeholder="Optional" /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: OPNSENSE -->
+      <div class="wiz-pane" id="wiz-step-2">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich in OPNsense einstellen?</h3>
+            <ol>
+              <li><strong>API-Schlüssel anlegen:</strong> <em>System → Zugriff → Benutzer</em> → Benutzer (z. B. <code>pontaro</code>) bearbeiten → ganz unten auf <strong>„+ API-Schlüssel erstellen“</strong> klicken. Die heruntergeladene Textdatei enthält <code>key</code> und <code>secret</code>.</li>
+              <li><strong>Interfaces prüfen:</strong> Unter <em>Schnittstellen → Zuweisungen</em> die Bezeichner für WAN1 (Standard: <code>wan</code>) und optional Dual-WAN (z. B. <code>opt1</code>) prüfen.</li>
+              <li><strong>Client-Block-Alias (optional):</strong> Unter <em>Firewall → Aliase</em> einen Host-Alias <code>unifi_bridge_blocked</code> anlegen und eine passende Block-Regel erstellen.</li>
+              <li><strong>Empfohlene Plugins (optional):</strong> Unter <em>System → Firmware → Plugins</em> <code>os-lldpd</code> (für exakte Topologie) und <code>os-speedtest-community</code> (für den UniFi Speedtest-Graph) installieren.</li>
+            </ol>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header">
+              <h3>2. OPNsense verbinden</h3>
+              <label class="switch"><input id="wiz-opn-enabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div id="wiz-test-opnsense"></div>
+            <div class="form-grid">
+              <div class="field"><label>OPNsense URL</label><input id="wiz-opn-url" type="text" placeholder="https://10.11.0.1" /></div>
+              <div class="field"><label>API Key</label><input id="wiz-opn-key" type="text" /></div>
+              <div class="field"><label>API Secret</label><input id="wiz-opn-secret" type="password" /></div>
+              <div class="field"><label>WAN1 / WAN2</label><div style="display:flex;gap:6px;"><input id="wiz-opn-wan" type="text" value="wan" style="width:50%;" /><input id="wiz-opn-wan2" type="text" placeholder="opt1" style="width:50%;" /></div></div>
+            </div>
+            <div class="actions" style="margin-top:12px;">
+              <button class="btn" onclick="wizardTestGateway('opnsense')">OPNsense Verbindung testen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: PFSENSE -->
+      <div class="wiz-pane" id="wiz-step-3">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich in pfSense einstellen?</h3>
+            <ol>
+              <li><strong>REST API v2 installieren:</strong> Das Paket <code>pfSense-pkg-RESTAPI</code> (v2) auf pfSense CE oder pfSense Plus installieren.</li>
+              <li><strong>API-Key erstellen:</strong> In pfSense unter <em>System → REST API → Keys</em> einen neuen <code>X-API-Key</code> für den Admin-/Pontaro-Benutzer erzeugen.</li>
+              <li><strong>Interfaces &amp; Alias:</strong> WAN1 (<code>wan</code>), optional WAN2 (<code>opt1</code>) und den Block-Alias <code>unifi_bridge_blocked</code> festlegen.</li>
+            </ol>
+            <div class="wiz-code"># pfSense Shell — REST API v2 Paket installieren (Beispiel FreeBSD 14 / pfSense 2.7.2):
+pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest/download/pfSense-2.7.2-pkg-RESTAPI.pkg</div>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header">
+              <h3>3. pfSense verbinden</h3>
+              <label class="switch"><input id="wiz-pfs-enabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div id="wiz-test-pfsense"></div>
+            <div class="form-grid">
+              <div class="field"><label>pfSense URL</label><input id="wiz-pfs-url" type="text" placeholder="https://192.168.1.1" /></div>
+              <div class="field"><label>X-API-Key</label><input id="wiz-pfs-key" type="password" /></div>
+              <div class="field"><label>WAN1 / WAN2</label><div style="display:flex;gap:6px;"><input id="wiz-pfs-wan" type="text" value="wan" style="width:50%;" /><input id="wiz-pfs-wan2" type="text" placeholder="opt1" style="width:50%;" /></div></div>
+            </div>
+            <div class="actions" style="margin-top:12px;">
+              <button class="btn" onclick="wizardTestGateway('pfsense')">pfSense Verbindung testen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: OMADA -->
+      <div class="wiz-pane" id="wiz-step-4">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich im TP-Link Omada Controller einstellen?</h3>
+            <ol>
+              <li><strong>Kein Reset nötig:</strong> Alle Omada Switches &amp; APs bleiben im Omada Controller adoptiert.</li>
+              <li><strong>OpenAPI v1 (empfohlen):</strong> Im Omada Controller in die <em>Global View</em> wechseln → <em>Settings → Platform Integration → Open API → Add New App</em> (Rolle: Viewer oder Administrator für Port-Push/PoE-Cycle).</li>
+              <li><strong>Werte kopieren:</strong> <code>Omadac ID</code>, <code>Client ID</code> und <code>Client Secret</code> notieren.</li>
+              <li><strong>Site ID ablesen:</strong> Öffne deine Site im Browser — die <code>Site ID</code> steht direkt in der URL hinter <code>/sites/...</code> (oder <code>Default</code> im Web-API-v2-Modus).</li>
+            </ol>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header">
+              <h3>4. TP-Link Omada verbinden</h3>
+              <label class="switch"><input id="wiz-om-enabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div id="wiz-test-omada"></div>
+            <div class="form-grid">
+              <div class="field"><label>Omada Controller URL</label><input id="wiz-om-url" type="text" placeholder="https://10.11.0.20:8043" /></div>
+              <div class="field"><label>Omadac ID</label><input id="wiz-om-id" type="text" /></div>
+              <div class="field"><label>Site ID</label><input id="wiz-om-site" type="text" /></div>
+              <div class="field"><label>Client ID</label><input id="wiz-om-cid" type="text" /></div>
+              <div class="field"><label>Client Secret</label><input id="wiz-om-csec" type="password" /></div>
+            </div>
+            <div class="actions" style="margin-top:12px;">
+              <button class="btn" onclick="wizardTestOmada()">Omada Verbindung testen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 5: MIKROTIK -->
+      <div class="wiz-pane" id="wiz-step-5">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich auf jedem MikroTik (RouterOS v7+) einstellen?</h3>
+            <ol>
+              <li><strong>Voraussetzung:</strong> RouterOS <strong>v7.1+</strong> (keine SwOS-only <code>CSS*</code> Switches).</li>
+              <li><strong>Benutzer &amp; REST-API aktivieren:</strong> Kopiere die folgenden 3 Zeilen in das MikroTik-Terminal (WinBox / WebFig → <em>New Terminal</em>):</li>
+              <li><strong>Topologie:</strong> LLDP/MNDP Discovery aktivieren, damit Pontaro die Nachbarn in die UniFi-Topologie einzeichnet.</li>
+            </ol>
+            <div class="wiz-code" id="wiz-mt-cli">/user add name=pontaro group=full password="DEIN_PASSWORT"
+/ip service enable www-ssl
+/ip neighbor discovery-settings set discover-interface-list=all</div>
+            <button class="btn btn-sm" style="margin-top:8px;" onclick="copyWizardText('wiz-mt-cli')">RouterOS-Befehle kopieren</button>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header"><h3>5. MikroTik Gerät hinzufügen</h3></div>
+            <div id="wiz-test-mikrotik"></div>
+            <div class="form-grid">
+              <div class="field"><label>Name</label><input id="wiz-mt-name" type="text" placeholder="CRS317-Core" /></div>
+              <div class="field"><label>RouterOS URL</label><input id="wiz-mt-url" type="text" placeholder="https://10.11.0.2" /></div>
+              <div class="field"><label>Benutzername</label><input id="wiz-mt-user" type="text" value="pontaro" /></div>
+              <div class="field"><label>Passwort</label><input id="wiz-mt-pass" type="password" /></div>
+            </div>
+            <div class="actions" style="margin-top:12px;">
+              <button class="btn btn-primary" onclick="wizardAddMikrotik()">Testen &amp; zur Liste hinzufügen</button>
+            </div>
+            <div id="wiz-mt-added" class="mono" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 6: FRITZ!BOX -->
+      <div class="wiz-pane" id="wiz-step-6">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Was muss ich in der AVM FRITZ!Box einstellen?</h3>
+            <ol>
+              <li><strong>TR-064 aktivieren:</strong> In der FRITZ!Box-Oberfläche unter <em>Heimnetz → Netzwerk → Netzwerkeinstellungen</em> den Haken bei <strong>„Zugriff für Anwendungen zulassen“</strong> setzen.</li>
+              <li><strong>Benutzer anlegen:</strong> Unter <em>System → FRITZ!Box-Benutzer</em> einen Benutzer (z. B. <code>pontaro</code>) mit dem Recht <strong>„FRITZ!Box Einstellungen“</strong> erstellen.</li>
+              <li><strong>Port &amp; URL:</strong> Standard ist <code>https://&lt;FRITZ!Box-IP&gt;:49443</code> (TLS) oder <code>http://&lt;IP&gt;:49000</code>.</li>
+            </ol>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header"><h3>6. FRITZ!Box hinzufügen</h3></div>
+            <div id="wiz-test-fritzbox"></div>
+            <div class="form-grid">
+              <div class="field"><label>Name</label><input id="wiz-fb-name" type="text" placeholder="FRITZ!Box 5690 Pro" /></div>
+              <div class="field"><label>TR-064 URL</label><input id="wiz-fb-url" type="text" placeholder="https://10.0.0.1:49443" /></div>
+              <div class="field"><label>FRITZ!Box Benutzer</label><input id="wiz-fb-user" type="text" placeholder="pontaro" /></div>
+              <div class="field"><label>Passwort</label><input id="wiz-fb-pass" type="password" /></div>
+              <div class="field"><label>Rolle</label><select id="wiz-fb-role"><option value="gateway">Gateway (WAN-Traffic)</option><option value="ap">Access Point (WLAN/Mesh)</option></select></div>
+            </div>
+            <div class="actions" style="margin-top:12px;">
+              <button class="btn btn-primary" onclick="wizardAddFritzbox()">TR-064 testen &amp; hinzufügen</button>
+            </div>
+            <div id="wiz-fb-added" class="mono" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 7: SUMMARY & ADOPTION -->
+      <div class="wiz-pane" id="wiz-step-7">
+        <div class="wiz-grid">
+          <div class="wiz-guide">
+            <h3>Letzter Schritt: Adoption im UniFi Controller</h3>
+            <ol>
+              <li>Klicke rechts auf <strong>„Speichern, Hot-Reload &amp; Synchronisieren“</strong>.</li>
+              <li>Öffne deinen <strong>UniFi Network Controller</strong> → Tab <strong>UniFi Devices</strong>.</li>
+              <li>Alle erkannten Geräte erscheinen innerhalb von 15 Sekunden als <em>„Click to Adopt“</em> — einfach auf <strong>Adopt</strong> klicken.</li>
+              <li>Pontaro speichert den <code>authkey</code> persistent in PostgreSQL &amp; <code>state.json</code>. Ab sofort laufen alle Graphen, Topologie, SFP-DDM, PoE &amp; Client-Listen vollautomatisch.</li>
+            </ol>
+          </div>
+          <div class="card" style="margin:0;">
+            <div class="card-header"><h3>7. Zusammenfassung deiner Konfiguration</h3></div>
+            <div id="wiz-summary-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;"></div>
+            <button class="btn btn-primary" onclick="wizardSaveAndSync()">Speichern, Hot-Reload &amp; Jetzt synchronisieren</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wiz-nav-bar">
+        <button class="btn" id="wiz-prev-btn" onclick="goWizardStep(wizardStep - 1)">← Zurück</button>
+        <span class="mono" id="wiz-step-label">Schritt 1 von 7</span>
+        <button class="btn btn-primary" id="wiz-next-btn" onclick="goWizardStep(wizardStep + 1)">Weiter →</button>
       </div>
     </section>
 
@@ -1420,6 +1695,9 @@
     }
 
     function renderDevices() {
+      const totalDev = devices.length;
+      const onboard = document.getElementById("wizard-onboarding-banner");
+      if (onboard) onboard.style.display = (totalDev === 0 && (!currentStatus || currentStatus.adapters_configured === 0)) ? "block" : "none";
       const tbody = document.getElementById("devices-tbody");
       const devices = (currentStatus && currentStatus.devices) || [];
       renderUnifiHero(devices);
@@ -2860,6 +3138,153 @@
       const errCount = (data.errors && data.errors.length) || 0;
       showToast(`${data.applied} Ports auf ${model_key} angewendet (${errCount} Fehler)`, errCount ? "err" : "ok");
       await fetchEvents();
+    }
+
+    let wizardStep = 1;
+    function openWizard(step = 1) {
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === "wizard"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === "tab-wizard"));
+      syncFormsToWizard();
+      goWizardStep(step);
+    }
+
+    function syncFormsToWizard() {
+      const copyVal = (src, dst) => { const s = document.getElementById(src), d = document.getElementById(dst); if (s && d) d.value = s.value; };
+      const copyChk = (src, dst) => { const s = document.getElementById(src), d = document.getElementById(dst); if (s && d) d.checked = s.checked; };
+      copyVal("unifi-inform-url", "wiz-unifi-inform");
+      copyVal("unifi-controller-url", "wiz-unifi-ctrl");
+      copyVal("unifi-site", "wiz-unifi-site");
+      copyVal("unifi-api-key", "wiz-unifi-key");
+      copyChk("opn-enabled", "wiz-opn-enabled"); copyVal("opn-url", "wiz-opn-url"); copyVal("opn-key", "wiz-opn-key"); copyVal("opn-secret", "wiz-opn-secret"); copyVal("opn-wan", "wiz-opn-wan"); copyVal("opn-wan2", "wiz-opn-wan2");
+      copyChk("pfs-enabled", "wiz-pfs-enabled"); copyVal("pfs-url", "wiz-pfs-url"); copyVal("pfs-api-key", "wiz-pfs-key"); copyVal("pfs-wan", "wiz-pfs-wan"); copyVal("pfs-wan2", "wiz-pfs-wan2");
+      copyChk("omada-enabled", "wiz-om-enabled"); copyVal("omada-url", "wiz-om-url"); copyVal("omada-id", "wiz-om-id"); copyVal("omada-site", "wiz-om-site"); copyVal("omada-client-id", "wiz-om-cid"); copyVal("omada-client-secret", "wiz-om-csec");
+    }
+
+    function syncWizardToForms() {
+      const copyVal = (src, dst) => { const s = document.getElementById(src), d = document.getElementById(dst); if (s && d) d.value = s.value; };
+      const copyChk = (src, dst) => { const s = document.getElementById(src), d = document.getElementById(dst); if (s && d) d.checked = s.checked; };
+      copyVal("wiz-unifi-inform", "unifi-inform-url");
+      copyVal("wiz-unifi-ctrl", "unifi-controller-url");
+      copyVal("wiz-unifi-site", "unifi-site");
+      copyVal("wiz-unifi-key", "unifi-api-key");
+      copyChk("wiz-opn-enabled", "opn-enabled"); copyVal("wiz-opn-url", "opn-url"); copyVal("wiz-opn-key", "opn-key"); copyVal("wiz-opn-secret", "opn-secret"); copyVal("wiz-opn-wan", "opn-wan"); copyVal("wiz-opn-wan2", "opn-wan2");
+      copyChk("wiz-pfs-enabled", "pfs-enabled"); copyVal("wiz-pfs-url", "pfs-url"); copyVal("wiz-pfs-key", "pfs-api-key"); copyVal("wiz-pfs-wan", "pfs-wan"); copyVal("wiz-pfs-wan2", "pfs-wan2");
+      copyChk("wiz-om-enabled", "omada-enabled"); copyVal("wiz-om-url", "omada-url"); copyVal("wiz-om-id", "omada-id"); copyVal("wiz-om-site", "omada-site"); copyVal("wiz-om-cid", "omada-client-id"); copyVal("wiz-om-csec", "omada-client-secret");
+    }
+
+    function goWizardStep(step) {
+      syncWizardToForms();
+      wizardStep = Math.max(1, Math.min(7, step));
+      document.querySelectorAll(".wiz-pane").forEach((p, idx) => p.classList.toggle("active", idx + 1 === wizardStep));
+      document.querySelectorAll(".wiz-step-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.step) === wizardStep));
+      document.getElementById("wiz-prev-btn").disabled = wizardStep === 1;
+      document.getElementById("wiz-next-btn").style.display = wizardStep === 7 ? "none" : "inline-flex";
+      document.getElementById("wiz-step-label").textContent = `Schritt ${wizardStep} von 7`;
+      if (wizardStep === 7) renderWizardSummary();
+    }
+
+    function renderWizardSummary() {
+      const mt = collectMikrotikFromDOM().filter((m) => m.url);
+      const fb = collectFritzboxFromDOM().filter((f) => f.url);
+      const rows = [
+        ["UniFi Inform URL", document.getElementById("unifi-inform-url").value || "—"],
+        ["OPNsense", document.getElementById("opn-enabled").checked ? document.getElementById("opn-url").value : "Deaktiviert"],
+        ["pfSense", document.getElementById("pfs-enabled").checked ? document.getElementById("pfs-url").value : "Deaktiviert"],
+        ["TP-Link Omada", document.getElementById("omada-enabled").checked ? document.getElementById("omada-url").value : "Deaktiviert"],
+        ["MikroTik RouterOS", `${mt.length} Gerät(e)`],
+        ["AVM FRITZ!Box", `${fb.length} Gerät(e)`],
+      ];
+      document.getElementById("wiz-summary-list").innerHTML = rows.map(([k, v]) => `<div class="unifi-kv"><span>${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></div>`).join("");
+    }
+
+    function copyWizardText(elId) {
+      const txt = document.getElementById(elId).textContent;
+      navigator.clipboard.writeText(txt).then(() => showToast("In Zwischenablage kopiert!", "ok")).catch(() => showToast("Kopieren fehlgeschlagen", "err"));
+    }
+
+    async function wizardTestGateway(vendor) {
+      syncWizardToForms();
+      const target = document.getElementById(`wiz-test-${vendor}`);
+      target.innerHTML = `<div class="alert alert-ok">Teste Verbindung zu ${vendor}…</div>`;
+      const body = vendor === "opnsense" ? buildOpnsensePayload() : buildPfsensePayload();
+      try {
+        const res = await fetch(`/api/test/${vendor}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const d = await res.json();
+        target.innerHTML = d.ok
+          ? `<div class="alert alert-ok">Verbunden in ${d.elapsed_ms} ms! (${d.devices.map((x) => x.name).join(", ")})</div>`
+          : `<div class="alert alert-err">${escapeHtml(d.error)}</div>`;
+      } catch (e) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`; }
+    }
+
+    async function wizardTestOmada() {
+      syncWizardToForms();
+      const target = document.getElementById("wiz-test-omada");
+      target.innerHTML = `<div class="alert alert-ok">Teste Verbindung zum Omada Controller…</div>`;
+      try {
+        const res = await fetch("/api/test/omada", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(buildOmadaPayload()) });
+        const d = await res.json();
+        target.innerHTML = d.ok
+          ? `<div class="alert alert-ok">Verbunden in ${d.elapsed_ms} ms! ${d.devices.length} Omada-Gerät(e) gefunden.</div>`
+          : `<div class="alert alert-err">${escapeHtml(d.error)}</div>`;
+      } catch (e) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`; }
+    }
+
+    async function wizardAddMikrotik() {
+      const item = {
+        name: document.getElementById("wiz-mt-name").value.trim() || "MikroTik",
+        url: document.getElementById("wiz-mt-url").value.trim(),
+        username: document.getElementById("wiz-mt-user").value.trim() || "pontaro",
+        password: document.getElementById("wiz-mt-pass").value,
+        role: "auto",
+        poll_interval_seconds: 15,
+        verify_ssl: false,
+      };
+      if (!item.url) { showToast("Bitte RouterOS URL eintragen", "err"); return; }
+      const target = document.getElementById("wiz-test-mikrotik");
+      target.innerHTML = `<div class="alert alert-ok">Teste MikroTik ${escapeHtml(item.url)}…</div>`;
+      try {
+        const res = await fetch("/api/test/mikrotik", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) });
+        const d = await res.json();
+        if (!d.ok) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(d.error)}</div>`; return; }
+        const list = collectMikrotikFromDOM();
+        list.push(item);
+        renderMikrotikList(list);
+        target.innerHTML = `<div class="alert alert-ok">Hinzugefügt: ${escapeHtml(d.devices[0].name)} (${d.devices[0].ports} Ports)</div>`;
+        document.getElementById("wiz-mt-added").textContent = `Konfigurierte MikroTik-Geräte: ${list.length}`;
+      } catch (e) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`; }
+    }
+
+    async function wizardAddFritzbox() {
+      const item = {
+        name: document.getElementById("wiz-fb-name").value.trim() || "FRITZ!Box",
+        url: document.getElementById("wiz-fb-url").value.trim(),
+        username: document.getElementById("wiz-fb-user").value.trim(),
+        password: document.getElementById("wiz-fb-pass").value,
+        model_hint: "auto",
+        role: document.getElementById("wiz-fb-role").value,
+        poll_interval_seconds: 20,
+        verify_ssl: false,
+      };
+      if (!item.url) { showToast("Bitte TR-064 URL eintragen", "err"); return; }
+      const target = document.getElementById("wiz-test-fritzbox");
+      target.innerHTML = `<div class="alert alert-ok">Teste FRITZ!Box TR-064 ${escapeHtml(item.url)}…</div>`;
+      try {
+        const res = await fetch("/api/test/fritzbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) });
+        const d = await res.json();
+        if (!d.ok) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(d.error)}</div>`; return; }
+        const list = collectFritzboxFromDOM();
+        list.push(item);
+        renderFritzboxList(list);
+        target.innerHTML = `<div class="alert alert-ok">Hinzugefügt: ${escapeHtml(d.devices[0].name)} (${escapeHtml(d.devices[0].firmware)})</div>`;
+        document.getElementById("wiz-fb-added").textContent = `Konfigurierte FRITZ!Boxen: ${list.length}`;
+      } catch (e) { target.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`; }
+    }
+
+    async function wizardSaveAndSync() {
+      syncWizardToForms();
+      await saveFullConfig();
+      try { await fetch("/api/sync", { method: "POST" }); await fetchStatus(); } catch (_) {}
+      document.querySelector('.nav-btn[data-tab="devices"]').click();
     }
 
     // Init

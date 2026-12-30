@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.34.0 (Build 41) — 2026-12-30 · *Milestone*
+**Interaktiver Guided Setup Assistent (7 Schritte mit Live-Checklisten & Kopierbefehlen)**
+- Neuer 7-Schritte **Guided Setup Assistent** in der WebUI (UniFi Controller, OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, AVM FRITZ!Box, Abschluss & Adoption).
+- Zeigt für jedes System Schritt für Schritt, **was wo eingestellt werden muss**, inkl. 1-Klick-Kopierbefehlen (RouterOS CLI / pfSense REST API v2), Live-Verbindungstests pro Schritt und direktem Speichern + Hot-Reload.
+
 ## 1.33.0 (Build 40) — 2026-12-30 · *Milestone*
 **UniFi Network 11.2 WebUI Redesign (44 px Topbar, 54 px SVG-Icon-Rail, Activity-Chart & Signal-Density-Skala)**
 - Komplette Umstellung auf das flache **UniFi Network 11.2 Dark-Design** (`#0c0d10` / `#131418` / `#141519`) mit 44 px Topbar, 54 px SVG-Icon-Rail links und kompakten Tabellenzeilen mit grünen Status-Dots.
