@@ -98,22 +98,23 @@ def _restore_redacted_secrets(incoming: dict[str, Any], existing: dict[str, Any]
     """Restore any '__REDACTED__' secret fields from the currently active config."""
     merged = copy.deepcopy(incoming)
 
-    def _restore_field(section: str, key: str) -> None:
+    def _restore_field(section: str, key: str, *, preserve_on_empty: bool = False) -> None:
         inc_sec = merged.get(section)
         ext_sec = existing.get(section)
         if isinstance(inc_sec, dict) and isinstance(ext_sec, dict):
-            if inc_sec.get(key) == REDACTED_SENTINEL:
+            val = inc_sec.get(key)
+            if val == REDACTED_SENTINEL or (preserve_on_empty and val in (None, "") and ext_sec.get(key)):
                 inc_sec[key] = ext_sec.get(key)
 
-    _restore_field("api", "admin_password")
-    _restore_field("alerts", "webhook_url")
-    _restore_field("unifi", "password")
-    _restore_field("unifi", "api_key")
-    _restore_field("opnsense", "api_secret")
-    _restore_field("pfsense", "api_key")
-    _restore_field("pfsense", "password")
-    _restore_field("omada", "client_secret")
-    _restore_field("omada", "password")
+    _restore_field("api", "admin_password", preserve_on_empty=False)
+    _restore_field("alerts", "webhook_url", preserve_on_empty=False)
+    _restore_field("unifi", "password", preserve_on_empty=True)
+    _restore_field("unifi", "api_key", preserve_on_empty=True)
+    _restore_field("opnsense", "api_secret", preserve_on_empty=True)
+    _restore_field("pfsense", "api_key", preserve_on_empty=True)
+    _restore_field("pfsense", "password", preserve_on_empty=True)
+    _restore_field("omada", "client_secret", preserve_on_empty=True)
+    _restore_field("omada", "password", preserve_on_empty=True)
 
     for list_key in ("mikrotik", "fritzbox"):
         ext_items = existing.get(list_key) or []
@@ -380,11 +381,11 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         adapter = None
         try:
             if vendor == "unifi":
-                # Restore redacted secrets if user tests without re-typing API key / password
+                # Restore redacted/empty secrets if user tests without re-typing API key / password
                 merged = dict(body)
-                if merged.get("api_key") == REDACTED_SENTINEL:
+                if merged.get("api_key") in (REDACTED_SENTINEL, "", None) and daemon.config.unifi.api_key:
                     merged["api_key"] = daemon.config.unifi.api_key
-                if merged.get("password") == REDACTED_SENTINEL:
+                if merged.get("password") in (REDACTED_SENTINEL, "", None) and daemon.config.unifi.password:
                     merged["password"] = daemon.config.unifi.password
                 if not merged.get("inform_url"):
                     merged["inform_url"] = daemon.config.unifi.inform_url

@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.12 (Build 64) — 2026-12-30 · *Fix*
+**Verlustsichere Secret-Speicherung (UniFi API-Key & Hersteller-Secrets)**
+- Verhindert, dass Browser-Autofill oder leere Passwortfelder beim Speichern bestehende UniFi API-Keys, Passwörter oder OPNsense/pfSense/Omada-Secrets löschen (`preserve_on_empty` + `autocomplete="new-password"`).
+
 ## 1.39.11 (Build 63) — 2026-12-30 · *Fix*
 **Robuster Sync-Endpunkt (`POST /api/sync`) mit direkter Adapter-Fehleranzeige**
 - `trigger_sync()` und `POST /api/sync` fangen Fehler pro Adapter sauber ab (kein HTTP `500` mehr) und zeigen die exakte Ursache direkt im WebUI-Toast an.

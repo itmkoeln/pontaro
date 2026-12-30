@@ -1117,9 +1117,9 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
               <option value="false">Classic Self-Hosted Controller (Port 8443)</option>
             </select>
           </div>
-          <div class="field"><label>API Key (X-API-KEY, optional)</label><input id="unifi-api-key" type="password" placeholder="Optional statt Benutzer/Passwort" /></div>
+          <div class="field"><label>API Key (X-API-KEY, optional)</label><input id="unifi-api-key" type="password" autocomplete="new-password" placeholder="Optional statt Benutzer/Passwort" /></div>
           <div class="field"><label>Benutzername (Admin)</label><input id="unifi-username" type="text" autocomplete="off" /></div>
-          <div class="field"><label>Passwort</label><input id="unifi-password" type="password" autocomplete="off" /></div>
+          <div class="field"><label>Passwort</label><input id="unifi-password" type="password" autocomplete="new-password" /></div>
         </div>
       </div>
 
@@ -1214,7 +1214,7 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
           <div class="field"><label>Anzeigename</label><input id="opn-name" type="text" placeholder="OPNsense-GW" /></div>
           <div class="field"><label>OPNsense URL</label><input id="opn-url" type="text" placeholder="https://192.168.1.1" /></div>
           <div class="field"><label>API Key</label><input id="opn-key" type="text" autocomplete="off" /></div>
-          <div class="field"><label>API Secret</label><input id="opn-secret" type="password" autocomplete="off" /></div>
+          <div class="field"><label>API Secret</label><input id="opn-secret" type="password" autocomplete="new-password" /></div>
           <div class="field"><label>WAN1 Interface</label><input id="opn-wan" type="text" placeholder="wan" /></div>
           <div class="field"><label>WAN2 Interface (Dual-WAN, z. B. opt1)</label><input id="opn-wan2" type="text" placeholder="opt1 (optional)" /></div>
           <div class="field">

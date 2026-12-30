@@ -876,6 +876,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "trigger_sync() und POST /api/sync fangen Adapter-Fehler pro Gerät ab, brechen andere Adapter nicht ab und zeigen die exakte Fehlermeldung direkt im WebUI-Toast an.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=12,
+        build=64,
+        date="2026-12-30",
+        kind="fix",
+        title="Verlustsichere Secret-Speicherung (UniFi API-Key, OPNsense/pfSense/Omada Secrets + autocomplete=new-password)",
+        changes=(
+            "Verhindert, dass Browser-Autofill oder leere Passwortfelder beim Speichern bestehende UniFi API-Keys oder Hersteller-Secrets überschreiben (preserve_on_empty in _restore_redacted_secrets + autocomplete='new-password').",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
