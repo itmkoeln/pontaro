@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.37.0 (Build 46) — 2026-12-30 · *Milestone*
+**Production Guardrails: Provisioning Safe-Mode, Poll Grace-Period, Staged Rollout & Rotierende Auto-Backups**
+- **1. Provisioning Safe-Mode (`UNIFI_ALLOW_PROVISIONING=false`):** UniFi `system_cfg` Port-/PoE-/VLAN-/Radio-Overrides werden standardmäßig sicher blockiert und geloggt, bis der Schalter im UniFi-Tab explizit aktiviert wird (Adoption selbst läuft weiterhin 100 % normal durch).
+- **2. Anti-Flapping Poll Grace-Period (`UNIFI_POLL_GRACE_FAILURES=2`):** Kurzzeitige API-Aussetzer von Zielgeräten werden für bis zu 2 Polls mit genullten Delta-Raten gepuffert, bevor UniFi das Gerät als offline sieht und ein `adapter_offline`-Webhook-Alert ausgelöst wird.
+- **3. Staged Rollout & Rotierende Auto-Backups (`UNIFI_STAGED_ROLLOUT`, `AUTO_BACKUP_KEEP=7`):** Automatische JSON-Snapshots von Config + allen UniFi `mgmt.authkey`s unter `/data/backups/` (bei Start, Reload und täglich) inkl. `GET /api/backups` & `POST /api/backups/now`, sowie optionales schrittweises Freischalten neuer Geräte.
+
 ## 1.36.1 (Build 45) — 2026-12-30 · *Fix*
 **Automatisierter Multi-Arch Docker-Container-Autobuild (GHCR) & OPNsense `mimugmail`-Repo-Hinweis**
 - **GitHub Actions Autobuild (`.github/workflows/docker-publish.yml`):** Führt bei jedem Commit auf `main` und jedem `v*`-Tag automatisch `pytest` aus, startet den gebauten Container für einen Live-Smoke-Test (`/health` & `/i18n.js`) und pusht Multi-Arch-Images (`linux/amd64`, `linux/arm64`) direkt nach `ghcr.io/itmkoeln/pontaro:latest` + Versions-Tags.

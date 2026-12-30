@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
+import json
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -50,6 +54,9 @@ class BridgeDaemon:
         self._port_counters: dict[tuple[str, int], tuple[float, int, int, int, int]] = {}
         self._locating_macs: set[str] = set()
         self._alert_last_sent: dict[str, float] = {}
+        self._adapter_failures: dict[str, int] = {}
+        self._known_macs: set[str] = set(self.state_store.all_states().keys())
+        self._last_auto_backup_ts: float = 0.0
         self._stop_event = asyncio.Event()
         self._sync_event = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -126,9 +133,11 @@ class BridgeDaemon:
             self._snapshots.clear()
             self._owner_by_mac.clear()
             self._adapter_errors.clear()
+            self._adapter_failures.clear()
             self._client_counters.clear()
             self._port_counters.clear()
             self._alert_last_sent.clear()
+            self.create_auto_backup(reason="config_reload")
             self._stop_event = asyncio.Event()
             self._build_adapters()
             await self.start()
@@ -190,6 +199,7 @@ class BridgeDaemon:
                 logger.warning("Could not hydrate adoption states from DB: %s", exc)
         if not self._adapters:
             logger.warning("No vendor adapters enabled in configuration")
+        self.create_auto_backup(reason="startup")
         for managed in self._adapters:
             task = asyncio.create_task(self._adapter_loop(managed), name=managed.name)
             self._tasks.append(task)
@@ -237,20 +247,150 @@ class BridgeDaemon:
             except asyncio.TimeoutError:
                 pass
 
+    def _backup_dir(self) -> Path:
+        return Path(self.config.state_file).parent / "backups"
+
+    def create_auto_backup(self, *, reason: str = "scheduled") -> Path | None:
+        """Write an atomic rotating JSON snapshot of config + UniFi adoption states (mgmt.authkey)."""
+        keep = self.config.unifi.auto_backup_keep
+        if keep <= 0:
+            return None
+        try:
+            bdir = self._backup_dir()
+            bdir.mkdir(parents=True, exist_ok=True)
+            ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+            target = bdir / f"pontaro-auto-{ts}.json"
+            states = {
+                mac: {
+                    "mac": st.mac,
+                    "authkey": st.authkey,
+                    "adopted": st.adopted,
+                    "cfgversion": st.cfgversion,
+                    "bootid": st.bootid,
+                    "inform_url": st.inform_url,
+                }
+                for mac, st in self.state_store.all_states().items()
+            }
+            bundle = {
+                "reason": reason,
+                "exported_at": int(time.time()),
+                "config": self.config.model_dump(mode="json"),
+                "adoption_states": states,
+            }
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(bundle, indent=2), encoding="utf-8")
+            os.replace(tmp, target)
+            self._last_auto_backup_ts = time.time()
+
+            # Rotate older automatic backups
+            existing = sorted(bdir.glob("pontaro-auto-*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+            for old in existing[keep:]:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+            return target
+        except Exception as exc:
+            logger.warning("Auto-backup failed (%s): %s", reason, exc)
+            return None
+
+    def list_auto_backups(self) -> list[dict[str, Any]]:
+        bdir = self._backup_dir()
+        if not bdir.exists():
+            return []
+        items: list[dict[str, Any]] = []
+        for p in sorted(bdir.glob("pontaro-auto-*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
+            try:
+                st = p.stat()
+                items.append(
+                    {
+                        "filename": p.name,
+                        "size_bytes": st.st_size,
+                        "modified_at": int(st.st_mtime),
+                    }
+                )
+            except OSError:
+                continue
+        return items
+
     async def _sync_adapter_once(self, managed: ManagedAdapter) -> int:
+        # Daily automatic backup check
+        if self.config.unifi.auto_backup_keep > 0 and (time.time() - self._last_auto_backup_ts) >= 86400.0:
+            self.create_auto_backup(reason="daily")
+
         try:
             snapshots = await managed.adapter.poll_all()
             self._adapter_errors.pop(managed.name, None)
+            self._adapter_failures[managed.name] = 0
         except Exception as exc:
+            failures = self._adapter_failures.get(managed.name, 0) + 1
+            self._adapter_failures[managed.name] = failures
             self._adapter_errors[managed.name] = str(exc)
+            grace = self.config.unifi.poll_grace_failures
+            cached_snaps = [
+                snap
+                for mac, snap in self._snapshots.items()
+                if self._owner_by_mac.get(mac) is managed.adapter
+            ]
+            if failures <= grace and cached_snaps:
+                logger.warning(
+                    "Adapter %s transient failure %d/%d (grace-period active, sending heartbeat informs): %s",
+                    managed.name,
+                    failures,
+                    grace,
+                    exc,
+                )
+                for snap in cached_snaps:
+                    # Zero delta rates during grace-period so UniFi shows no stale traffic spikes
+                    for iface in snap.interfaces:
+                        iface.rx_bytes_r = 0.0
+                        iface.tx_bytes_r = 0.0
+                    for port in snap.ports:
+                        port.rx_bytes_r = 0.0
+                        port.tx_bytes_r = 0.0
+                        port.rx_packets_r = 0.0
+                        port.tx_packets_r = 0.0
+                    for vap in snap.vaps:
+                        for sta in vap.stations:
+                            sta.rx_bytes_r = 0.0
+                            sta.tx_bytes_r = 0.0
+                    if self.is_device_enabled(snap.mac):
+                        await self._inform_device(snap, managed.adapter)
+                return len(cached_snaps)
+
             await self.dispatch_alert(
-                "adapter_error",
-                f"Adapter {managed.name} fehlgeschlagen: {exc}",
+                "adapter_offline",
+                f"Adapter {managed.name} nach {failures} Fehlversuchen offline: {exc}",
                 level="ERROR",
                 vendor=managed.name.split(":")[0],
             )
             raise
         seen_macs = {snap.mac for snap in snapshots}
+        # Staged Rollout: newly discovered (unadopted) devices start paused until enabled 1-by-1
+        if self.config.unifi.staged_rollout:
+            adopted_states = self.state_store.all_states()
+            newly_paused: list[str] = []
+            for snap in snapshots:
+                if snap.mac not in self._known_macs:
+                    self._known_macs.add(snap.mac)
+                    st = adopted_states.get(snap.mac)
+                    if not (st and st.adopted) and snap.mac not in self.config.disabled_macs:
+                        newly_paused.append(snap.mac)
+            if newly_paused:
+                disabled = sorted(set(self.config.disabled_macs) | set(newly_paused))
+                self.config = self.config.model_copy(update={"disabled_macs": disabled})
+                save_runtime_config(self.config)
+                if self.database is not None:
+                    await self.database.save_config(self.config)
+                for mac in newly_paused:
+                    await self._log_db_event(
+                        "staged_rollout_paused",
+                        f"Neues Gerät {mac} im Staged-Rollout-Modus pausiert (manuell freischalten)",
+                        vendor=managed.name.split(":")[0],
+                        device_mac=mac,
+                    )
+        else:
+            self._known_macs.update(seen_macs)
         # Prune stale snapshots that were previously owned by this adapter but removed
         stale_macs = [
             mac
@@ -400,8 +540,23 @@ class BridgeDaemon:
             return
 
         if cmd.cmd_type == "setparam":
-            # Apply real switch port overrides (enable/disable, PoE) if UniFi pushed system_cfg
-            await self._apply_unifi_port_overrides(cmd.params.get("system_cfg"), snapshot, adapter)
+            sys_cfg = cmd.params.get("system_cfg")
+            if self.config.unifi.allow_unifi_provisioning:
+                # Apply real switch port & AP radio overrides when explicitly opted in
+                await self._apply_unifi_port_overrides(sys_cfg, snapshot, adapter)
+            elif isinstance(sys_cfg, str) and ("switch.port." in sys_cfg or "radio." in sys_cfg):
+                logger.info(
+                    "Safe-Mode active: skipped automatic UniFi system_cfg push for %s (%s)",
+                    snapshot.name,
+                    snapshot.mac,
+                )
+                await self._log_db_event(
+                    "provisioning_blocked",
+                    f"Safe-Mode: UniFi system_cfg-Provisioning für {snapshot.name} blockiert (allow_unifi_provisioning=false)",
+                    level="INFO",
+                    vendor=snapshot.vendor,
+                    device_mac=snapshot.mac,
+                )
             # Immediately follow up with a fresh inform using the newly adopted authkey & cfgversion
             logger.info(
                 "Received setparam for %s (%s); sending confirmation inform",
@@ -775,6 +930,14 @@ class BridgeDaemon:
             "security": {
                 "auth_enabled": bool(self.config.api.admin_password),
                 "tls_enabled": bool(self.config.api.tls_certfile and self.config.api.tls_keyfile),
+            },
+            "guardrails": {
+                "safe_mode": not self.config.unifi.allow_unifi_provisioning,
+                "poll_grace_failures": self.config.unifi.poll_grace_failures,
+                "staged_rollout": self.config.unifi.staged_rollout,
+                "auto_backup_keep": self.config.unifi.auto_backup_keep,
+                "auto_backups_count": len(self.list_auto_backups()),
+                "adapter_failures": dict(self._adapter_failures),
             },
             "database": {
                 "enabled": self.database is not None,

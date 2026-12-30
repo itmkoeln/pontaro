@@ -924,12 +924,28 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
                 restored_states += 1
         return web.json_response({"status": "restored", "restored_states": restored_states})
 
+    async def handle_list_auto_backups(_request: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "keep": daemon.config.unifi.auto_backup_keep,
+                "backups": daemon.list_auto_backups(),
+            }
+        )
+
+    async def handle_create_auto_backup(_request: web.Request) -> web.Response:
+        created = daemon.create_auto_backup(reason="manual")
+        if created is None:
+            return web.json_response({"error": "Auto-Backup deaktiviert (auto_backup_keep=0) oder Schreibfehler"}, status=400)
+        return web.json_response({"ok": True, "filename": created.name, "backups": daemon.list_auto_backups()})
+
     app.router.add_get("/", handle_index)
     app.router.add_get("/i18n.js", handle_i18n_js)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/metrics", handle_prometheus_metrics)
     app.router.add_get("/status", handle_status)
     app.router.add_get("/api/backup", handle_backup)
+    app.router.add_get("/api/backups", handle_list_auto_backups)
+    app.router.add_post("/api/backups/now", handle_create_auto_backup)
     app.router.add_post("/api/restore", handle_restore)
     app.router.add_get("/api/version", handle_version)
     app.router.add_get("/api/changelog", handle_changelog)

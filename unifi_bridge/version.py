@@ -640,6 +640,21 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "OPNsense Setup- & Komponenten-Assistent um die exakten Befehle für das mimugmail Community-Repo (os-speedtest-community) ergänzt.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=37,
+        fix=0,
+        build=46,
+        date="2026-12-30",
+        kind="milestone",
+        title="Production Guardrails: Provisioning Safe-Mode, Poll Grace-Period, Staged Rollout & Rotierende Auto-Backups",
+        changes=(
+            "Provisioning Safe-Mode (allow_unifi_provisioning=false als Standard): Blockiert und auditiert automatische UniFi system_cfg Port-/PoE-/VLAN-/Radio-Änderungen bis zur expliziten Freigabe in WebUI oder ENV.",
+            "Anti-Flapping Poll Grace-Period (poll_grace_failures=2): Puffert kurzzeitige Geräte-API-Hänger mit Zero-Rate-Heartbeats ab und löst erst nach Überschreiten der Schwelle Offline-Status + Webhook-Alert aus.",
+            "Staged Rollout (staged_rollout): Neu erkannte, noch nicht adoptierte Geräte starten auf Wunsch pausiert und werden einzeln per Live-Toggle in UniFi freigeschaltet.",
+            "Automatische rotierende State/Config-Backups (auto_backup_keep=7) inkl. aller UniFi mgmt.authkeys unter /data/backups/ + neue Endpunkte GET /api/backups & POST /api/backups/now.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

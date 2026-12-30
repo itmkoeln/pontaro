@@ -1077,6 +1077,22 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
             <input id="unifi-allow-updates" type="checkbox" />
             <label for="unifi-allow-updates">UniFi „Update“-Button für echte Hersteller-Updates (FRITZ!Box / OPNsense / Omada / MikroTik) freigeben</label>
           </div>
+          <div class="field field-check">
+            <input id="unifi-allow-provisioning" type="checkbox" />
+            <label for="unifi-allow-provisioning">UniFi system_cfg Auto-Provisioning freigeben (aus = Safe-Mode / Read-Only-Schutz)</label>
+          </div>
+          <div class="field field-check">
+            <input id="unifi-staged-rollout" type="checkbox" />
+            <label for="unifi-staged-rollout">Staged Rollout: Neu erkannte Geräte zunächst pausieren (einzeln für UniFi freischalten)</label>
+          </div>
+          <div class="field">
+            <label>Poll Grace-Period (Fehlversuche vor Offline-Alarm)</label>
+            <input id="unifi-grace-failures" type="number" min="0" max="20" value="2" />
+          </div>
+          <div class="field">
+            <label>Automatische State/Config-Backups behalten (/data/backups)</label>
+            <input id="unifi-auto-backup-keep" type="number" min="0" max="90" value="7" />
+          </div>
         </div>
       </div>
 
@@ -2372,6 +2388,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
       document.getElementById("unifi-compress").checked = !!u.compress;
       document.getElementById("unifi-verify-ssl").checked = !!u.verify_ssl;
       document.getElementById("unifi-allow-updates").checked = !!u.allow_unifi_updates;
+      document.getElementById("unifi-allow-provisioning").checked = !!u.allow_unifi_provisioning;
+      document.getElementById("unifi-staged-rollout").checked = !!u.staged_rollout;
+      document.getElementById("unifi-grace-failures").value = u.poll_grace_failures ?? 2;
+      document.getElementById("unifi-auto-backup-keep").value = u.auto_backup_keep ?? 7;
       document.getElementById("unifi-controller-url").value = u.controller_url || "";
       document.getElementById("unifi-site").value = u.site || "default";
       document.getElementById("unifi-is-os").value = u.is_unifi_os || "auto";
@@ -2751,6 +2771,10 @@ pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
           compress: document.getElementById("unifi-compress").checked,
           verify_ssl: document.getElementById("unifi-verify-ssl").checked,
           allow_unifi_updates: document.getElementById("unifi-allow-updates").checked,
+          allow_unifi_provisioning: document.getElementById("unifi-allow-provisioning").checked,
+          staged_rollout: document.getElementById("unifi-staged-rollout").checked,
+          poll_grace_failures: Number(document.getElementById("unifi-grace-failures").value || 2),
+          auto_backup_keep: Number(document.getElementById("unifi-auto-backup-keep").value || 7),
           inform_interval_seconds: parseInt(document.getElementById("unifi-interval").value, 10) || 15,
           controller_url: document.getElementById("unifi-controller-url").value.trim() || null,
           site: document.getElementById("unifi-site").value.trim() || "default",

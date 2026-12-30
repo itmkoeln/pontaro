@@ -70,6 +70,26 @@ class UnifiConfig(BaseModel):
         default=False,
         description="Opt-in: allow UniFi Controller 'upgrade' button to trigger native vendor firmware updates",
     )
+    allow_unifi_provisioning: bool = Field(
+        default=False,
+        description="Safe-Mode (default False): only push UniFi system_cfg port/PoE/VLAN/radio overrides to hardware when explicitly enabled",
+    )
+    poll_grace_failures: int = Field(
+        default=2,
+        ge=0,
+        le=20,
+        description="Consecutive transient adapter poll failures buffered with heartbeat informs before marking devices offline",
+    )
+    staged_rollout: bool = Field(
+        default=False,
+        description="Pause newly discovered (unadopted) devices initially so they can be enabled 1-by-1 in the WebUI",
+    )
+    auto_backup_keep: int = Field(
+        default=7,
+        ge=0,
+        le=90,
+        description="Number of automatic rotating JSON config+authkey backups kept in <state_dir>/backups/ (0 disables)",
+    )
 
 
 class ApiServerConfig(BaseModel):
@@ -314,6 +334,10 @@ def load_config_from_env() -> BridgeConfig:
             "api_key": os.environ.get("UNIFI_API_KEY") or None,
             "is_unifi_os": os.environ.get("UNIFI_IS_OS", "auto").lower(),
             "allow_unifi_updates": _env_bool("UNIFI_ALLOW_UPDATES", False),
+            "allow_unifi_provisioning": _env_bool("UNIFI_ALLOW_PROVISIONING", False),
+            "poll_grace_failures": int(os.environ.get("UNIFI_POLL_GRACE_FAILURES", "2")),
+            "staged_rollout": _env_bool("UNIFI_STAGED_ROLLOUT", False),
+            "auto_backup_keep": int(os.environ.get("AUTO_BACKUP_KEEP", "7")),
         },
         "api": {
             "enabled": _env_bool("API_ENABLED", True),

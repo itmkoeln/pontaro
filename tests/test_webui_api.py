@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.36.1 (Build ")
+        assert cl_data["current"]["display"].startswith("1.37.0 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")
@@ -238,5 +238,116 @@ async def test_v1351_production_stability_fixes(tmp_path: Path) -> None:
     assert ("aa:bb:cc:dd:ee:01", 1) not in daemon._port_counters
     assert "sfp_rx_fault:old" not in daemon._alert_last_sent
     assert "sfp_rx_fault:fresh" in daemon._alert_last_sent
+
+    await daemon.stop()
+
+
+@pytest.mark.asyncio
+async def test_v1370_production_guardrails(tmp_path: Path) -> None:
+    """Verify Safe-Mode, Poll Grace-Period, Staged Rollout, and rotating auto-backups."""
+    from unifi_bridge.adapters.base import DeviceRole, DeviceSnapshot, PortInfo, VendorAdapter
+    from unifi_bridge.daemon import ManagedAdapter
+    from unifi_bridge.protocol.client import ControllerCommand
+
+    class FakeLiveAdapter(VendorAdapter):
+        def __init__(self) -> None:
+            self.fail_polls = False
+            self.port_toggles: list[tuple[int, bool]] = []
+
+        async def poll_all(self) -> list[DeviceSnapshot]:
+            if self.fail_polls:
+                raise RuntimeError("transient API timeout")
+            return [
+                DeviceSnapshot(
+                    vendor="mikrotik",
+                    device_id="mt:1",
+                    mac="48:a9:8a:11:22:33",
+                    name="CRS317-Core",
+                    ip="10.11.0.2",
+                    role=DeviceRole.SWITCH,
+                    unifi_model="US16P150",
+                    firmware_version="7.16",
+                    ports=[PortInfo(port_idx=1, name="sfp-sfpplus1", up=True, enable=True, rx_bytes_r=5000.0)],
+                )
+            ]
+
+        async def set_port_enabled(self, snapshot: DeviceSnapshot, port_idx: int, enabled: bool) -> bool:
+            self.port_toggles.append((port_idx, enabled))
+            return True
+
+        async def reboot_device(self, snapshot: DeviceSnapshot) -> bool:
+            return True
+
+        async def close(self) -> None:
+            return None
+
+    cfg = BridgeConfig(
+        state_file=str(tmp_path / "state.json"),
+        runtime_config_file=str(tmp_path / "config.json"),
+        unifi=UnifiConfig(
+            inform_url="http://10.11.0.251:8080/inform",
+            allow_unifi_provisioning=False,  # Safe-Mode ON
+            poll_grace_failures=2,
+            staged_rollout=True,
+            auto_backup_keep=3,
+        ),
+    )
+    daemon = BridgeDaemon(cfg)
+    adapter = FakeLiveAdapter()
+    managed = ManagedAdapter(name="mikrotik:CRS317", adapter=adapter, poll_interval=15)
+
+    # Mock inform_client.send_inform to count heartbeats without network
+    inform_calls: list[float] = []
+
+    async def fake_send_inform(snap: DeviceSnapshot) -> list[ControllerCommand]:
+        inform_calls.append(snap.ports[0].rx_bytes_r if snap.ports else -1.0)
+        return []
+
+    daemon.inform_client.send_inform = fake_send_inform  # type: ignore[method-assign]
+
+    # 1. Staged Rollout pauses newly discovered unadopted device
+    count = await daemon._sync_adapter_once(managed)
+    assert count == 1
+    assert "48:a9:8a:11:22:33" in daemon.config.disabled_macs
+    assert len(inform_calls) == 0  # paused until explicitly enabled
+
+    # Enable device for UniFi sync
+    await daemon.set_device_enabled("48:a9:8a:11:22:33", True)
+    assert len(inform_calls) == 1
+
+    # 2. Safe-Mode blocks automatic UniFi system_cfg port overrides
+    snap = daemon._snapshots["48:a9:8a:11:22:33"]
+    await daemon._dispatch_command(
+        ControllerCommand(cmd_type="setparam", params={"system_cfg": "switch.port.1.status=disabled\n"}),
+        snap,
+        adapter,
+    )
+    assert adapter.port_toggles == []  # blocked by Safe-Mode!
+
+    # 3. Poll Grace-Period buffers up to 2 transient failures with zeroed rates, fails on 3rd
+    adapter.fail_polls = True
+    assert await daemon._sync_adapter_once(managed) == 1  # failure 1/2 buffered
+    assert inform_calls[-1] == 0.0  # delta rate zeroed during grace-period
+    assert await daemon._sync_adapter_once(managed) == 1  # failure 2/2 buffered
+    with pytest.raises(RuntimeError, match="transient API timeout"):
+        await daemon._sync_adapter_once(managed)  # failure 3 > grace(2)
+
+    # 4. Rotating auto-backups via API endpoints
+    app = create_web_app(daemon)
+    async with TestClient(TestServer(app)) as client:
+        r1 = await client.post("/api/backups/now")
+        assert r1.status == 200
+        d1 = await r1.json()
+        assert d1["ok"] is True
+        r2 = await client.get("/api/backups")
+        assert r2.status == 200
+        d2 = await r2.json()
+        assert d2["keep"] == 3
+        assert len(d2["backups"]) >= 1
+
+        st = await (await client.get("/status")).json()
+        assert st["guardrails"]["safe_mode"] is True
+        assert st["guardrails"]["poll_grace_failures"] == 2
+        assert st["guardrails"]["staged_rollout"] is True
 
     await daemon.stop()
