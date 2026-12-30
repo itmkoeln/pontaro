@@ -20,7 +20,7 @@ services:
 
   pontaro:
     build: .
-    image: pontaro:latest
+    image: ghcr.io/itmkoeln/pontaro:latest
     container_name: pontaro
     restart: unless-stopped
     depends_on:

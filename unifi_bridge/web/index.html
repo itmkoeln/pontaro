@@ -788,8 +788,12 @@
               <li><strong>API-Schlüssel anlegen:</strong> <em>System → Zugriff → Benutzer</em> → Benutzer (z. B. <code>pontaro</code>) bearbeiten → ganz unten auf <strong>„+ API-Schlüssel erstellen“</strong> klicken. Die heruntergeladene Textdatei enthält <code>key</code> und <code>secret</code>.</li>
               <li><strong>Interfaces prüfen:</strong> Unter <em>Schnittstellen → Zuweisungen</em> die Bezeichner für WAN1 (Standard: <code>wan</code>) und optional Dual-WAN (z. B. <code>opt1</code>) prüfen.</li>
               <li><strong>Client-Block-Alias (optional):</strong> Unter <em>Firewall → Aliase</em> einen Host-Alias <code>unifi_bridge_blocked</code> anlegen und eine passende Block-Regel erstellen.</li>
-              <li><strong>Empfohlene Plugins (optional):</strong> Unter <em>System → Firmware → Plugins</em> <code>os-lldpd</code> (für exakte Topologie) und <code>os-speedtest-community</code> (für den UniFi Speedtest-Graph) installieren.</li>
+              <li><strong>Empfohlene Plugins (optional):</strong> <code>os-lldpd</code> (offizielles OPNsense-Repo) und <code>os-speedtest-community</code> (liegt im <strong>mimugmail Community-Repo</strong> — erst nach Einbinden des Repos sichtbar!).</li>
             </ol>
+            <div class="wiz-code" id="wiz-opn-cli"># OPNsense SSH/Konsole — mimugmail Community-Repo für os-speedtest-community aktivieren:
+fetch -o /usr/local/etc/pkg/repos/mimugmail.conf https://www.routerperformance.net/mimugmail.conf
+pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
+            <button class="btn btn-sm" style="margin-top:8px;" onclick="copyWizardText('wiz-opn-cli')">Installationsbefehl kopieren</button>
           </div>
           <div class="card" style="margin:0;">
             <div class="card-header">
@@ -1144,8 +1148,11 @@ pkg-static add https://github.com/jaredhendrickson13/pfsense-api/releases/latest
             <li><strong>API-Key &amp; Secret:</strong> <em>System → Zugriff → Benutzer</em> → Benutzer (z. B. <code>pontaro</code>) bearbeiten → <strong>„+ API-Schlüssel erstellen“</strong>.</li>
             <li><strong>Dual-WAN Interfaces:</strong> Unter <em>Schnittstellen → Zuweisungen</em> Namen für WAN1 (<code>wan</code>) &amp; optional WAN2 (<code>opt1</code>) prüfen.</li>
             <li><strong>Block-Alias (optional):</strong> Unter <em>Firewall → Aliase</em> Host-Alias <code>unifi_bridge_blocked</code> + Block-Regel anlegen.</li>
-            <li><strong>Optionale Plugins:</strong> <code>os-lldpd</code> (Topologie) &amp; <code>os-speedtest-community</code> (Speedtest-Graph) unter <em>System → Firmware → Plugins</em>.</li>
+            <li><strong>Optionale Plugins:</strong> <code>os-lldpd</code> (offizielles Repo) &amp; <code>os-speedtest-community</code> (liegt im <strong>mimugmail Community-Repo</strong>, nicht im Standard-OPNsense-Repo!).</li>
           </ol>
+          <div class="wiz-code" id="assist-opn-cli">fetch -o /usr/local/etc/pkg/repos/mimugmail.conf https://www.routerperformance.net/mimugmail.conf
+pkg update &amp;&amp; pkg install -y os-speedtest-community</div>
+          <button class="btn btn-sm" style="margin-top:6px;" onclick="copyWizardText('assist-opn-cli')">Installationsbefehl kopieren</button>
         </div>
       </details>
 

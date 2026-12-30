@@ -43,9 +43,9 @@
 * **Despliegue Directo (Puerto `8090`):** [portainer-stack.yml](portainer-stack.yml)
 * **Detrás de Nginx Proxy Manager (sin puerto `8090` expuesto en el host, red de BD aislada):** [portainer-stack-npm.yml](portainer-stack-npm.yml)
 
-1. Construir la imagen:
+1. Descargar la imagen multi-arquitectura precompilada (`linux/amd64` + `linux/arm64`) directamente desde GHCR:
    ```bash
-   docker build -t pontaro:latest .
+   docker pull ghcr.io/itmkoeln/pontaro:latest
    ```
 2. En Portainer, abrir **Stacks → Add stack → Web editor** y pegar el archivo del stack.
 3. En **Environment variables**, definir al menos `POSTGRES_PASSWORD`, `PONTARO_ADMIN_USER`, `PONTARO_ADMIN_PASS` (y `NPM_NETWORK` si usas NPM).

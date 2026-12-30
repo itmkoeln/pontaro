@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.36.1 (Build 45) — 2026-12-30 · *Fix*
+**Automatisierter Multi-Arch Docker-Container-Autobuild (GHCR) & OPNsense `mimugmail`-Repo-Hinweis**
+- **GitHub Actions Autobuild (`.github/workflows/docker-publish.yml`):** Führt bei jedem Commit auf `main` und jedem `v*`-Tag automatisch `pytest` aus, startet den gebauten Container für einen Live-Smoke-Test (`/health` & `/i18n.js`) und pusht Multi-Arch-Images (`linux/amd64`, `linux/arm64`) direkt nach `ghcr.io/itmkoeln/pontaro:latest` + Versions-Tags.
+- **Direkt-Pull in Portainer:** `portainer-stack.yml`, `portainer-stack-npm.yml`, `docker-compose.yml` und alle 5 READMEs nutzen jetzt direkt `ghcr.io/itmkoeln/pontaro:latest`.
+- **OPNsense Speedtest-Hinweis:** Der OPNsense Setup- und Komponenten-Assistent dokumentiert nun direkt die 2 Befehle zum Einbinden des `mimugmail` Community-Repos für `os-speedtest-community`.
+
 ## 1.36.0 (Build 44) — 2026-12-30 · *Milestone*
 **Mehrsprachige WebUI & Dokumentation in 5 Sprachen (DE, EN, ES, FR, IT)**
 - **WebUI i18n-Engine (`/i18n.js`):** Neuer Live-Sprachumschalter (`DE | EN | ES | FR | IT`) in der Topbar mit automatischer Browser-Spracherkennung, verlustfreiem Live-Wechsel ohne Reload und `localStorage`-Persistenz.

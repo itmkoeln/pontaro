@@ -1,5 +1,5 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.36.0 (Build 44) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.36.1 (Build 45) + PostgreSQL 16
 # Optimiert für den Betrieb hinter Nginx Proxy Manager (NPM)
 # ==============================================================================
 # Architektur & Sicherheit:
@@ -12,8 +12,8 @@
 #     UniFi Controller, OPNsense, pfSense, Omada, MikroTik & FRITZ!Box.
 #
 # Voraussetzungen auf dem Docker-Host / in Portainer:
-#   1. Image einmalig bauen (oder aus eigener Registry ziehen):
-#        docker build -t pontaro:latest .
+#   1. Image wird automatisch aus GHCR gezogen (linux/amd64 & linux/arm64):
+#        ghcr.io/itmkoeln/pontaro:latest (kein manuelles Bauen nötig).
 #   2. Namen des bestehenden NPM-Docker-Netzwerks prüfen (Portainer -> Networks),
 #      z. B. `npm_default`, `nginx-proxy-manager_default` oder `proxy`.
 #      Falls noch keines existiert:
@@ -63,7 +63,7 @@ services:
       start_period: 10s
 
   pontaro:
-    image: ${PONTARO_IMAGE:-pontaro:latest}
+    image: ${PONTARO_IMAGE:-ghcr.io/itmkoeln/pontaro:latest}
     container_name: pontaro
     restart: unless-stopped
     security_opt:

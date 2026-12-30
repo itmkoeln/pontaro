@@ -1,5 +1,10 @@
 FROM python:3.12-slim
 
+LABEL org.opencontainers.image.title="Pontaro" \
+      org.opencontainers.image.description="Multi-Vendor UniFi Inform Proxy bridging OPNsense, pfSense, TP-Link Omada, MikroTik RouterOS, and AVM FRITZ!Box" \
+      org.opencontainers.image.source="https://github.com/itmkoeln/pontaro" \
+      org.opencontainers.image.licenses="MIT"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UNIFI_BRIDGE_CONFIG=/app/config.yaml

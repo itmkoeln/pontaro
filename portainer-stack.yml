@@ -1,12 +1,12 @@
 # ==============================================================================
-# Portainer Stack — Pontaro v1.36.0 (Build 44) + PostgreSQL 16
+# Portainer Stack — Pontaro v1.36.1 (Build 45) + PostgreSQL 16
 # Multi-Vendor UniFi Inform Proxy:
 #   OPNsense + pfSense (UXGPRO) + TP-Link Omada + MikroTik RouterOS + AVM FRITZ!Box
 # ==============================================================================
-# Deployment in Portainer:
-#   1. Image einmalig auf dem Docker-Host bauen:
-#        docker build -t pontaro:latest .
-#   2. Diesen Stack in Portainer unter "Stacks -> Add stack -> Web editor" einfügen.
+# Deployment in Portainer (kein manuelles Bauen nötig — fertiges Multi-Arch-Image):
+#   1. Diesen Stack in Portainer unter "Stacks -> Add stack -> Web editor" einfügen.
+#   2. Image wird automatisch aus GHCR gezogen: ghcr.io/itmkoeln/pontaro:latest
+#      (unterstützt linux/amd64 & linux/arm64).
 #   3. In Portainer unter "Environment variables" mindestens POSTGRES_PASSWORD setzen
 #      (alle Geräte können alternativ auch komplett live in der WebUI konfiguriert werden!).
 #   4. "Deploy the stack" klicken -> WebUI öffnen unter: http://<docker-host>:8090
@@ -33,7 +33,7 @@ services:
       start_period: 10s
 
   pontaro:
-    image: pontaro:latest
+    image: ${PONTARO_IMAGE:-ghcr.io/itmkoeln/pontaro:latest}
     container_name: pontaro
     restart: unless-stopped
     depends_on:

@@ -626,6 +626,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "pyproject.toml package-data um web/*.js erweitert, sodass i18n.js in allen Docker- und Wheel-Builds enthalten ist.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=36,
+        fix=1,
+        build=45,
+        date="2026-12-30",
+        kind="fix",
+        title="Automatisierter Multi-Arch Docker-Container-Autobuild (GHCR) & OPNsense mimugmail-Repo-Anleitung",
+        changes=(
+            "GitHub Actions CI/CD-Workflow (.github/workflows/docker-publish.yml): Führt bei jedem Commit/Tag automatisch pytest aus, verifiziert den gebauten Container per Live-Smoke-Test (/health & /i18n.js) und veröffentlicht Multi-Arch-Images (linux/amd64 + linux/arm64) auf ghcr.io/itmkoeln/pontaro.",
+            "portainer-stack.yml, portainer-stack-npm.yml, docker-compose.yml und alle 5 READMEs direkt auf ghcr.io/itmkoeln/pontaro:latest umgestellt (kein manuelles docker build mehr nötig).",
+            "OPNsense Setup- & Komponenten-Assistent um die exakten Befehle für das mimugmail Community-Repo (os-speedtest-community) ergänzt.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

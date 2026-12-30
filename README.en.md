@@ -43,9 +43,9 @@ Production-ready **UniFi Inform Proxy Daemon** for Docker & Portainer that bridg
 * **Direct Deployment (Port `8090`):** [portainer-stack.yml](portainer-stack.yml)
 * **Behind Nginx Proxy Manager (no exposed host port `8090`, isolated DB network):** [portainer-stack-npm.yml](portainer-stack-npm.yml)
 
-1. Build the image:
+1. Pull the pre-built multi-arch image (`linux/amd64` + `linux/arm64`) directly from GHCR (no manual build required):
    ```bash
-   docker build -t pontaro:latest .
+   docker pull ghcr.io/itmkoeln/pontaro:latest
    ```
 2. In Portainer, open **Stacks → Add stack → Web editor** and paste the stack file.
 3. Under **Environment variables**, set at least `POSTGRES_PASSWORD`, `PONTARO_ADMIN_USER`, `PONTARO_ADMIN_PASS` (and `NPM_NETWORK` when using NPM).
