@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.16 (Build 68) — 2026-12-30 · *Fix*
+**`UXGPRO` Gateway-Port-Mapping im Importer immer kanonisch schreiben (`eth2=WAN`, `eth3=WAN2`)**
+- Beim Geräte-Sync in UniFi überschreibt der Importer für `UXGPRO` jetzt vorhandene vertauschte/kaputte `ethernet_overrides` atomar per `PUT rest/device/{id}` mit der sauberen Zuordnung (`eth0=LAN`, `eth1=LAN2`, `eth2=WAN`, `eth3=WAN2` bzw. `LAN2`).
+
 ## 1.39.15 (Build 67) — 2026-12-30 · *Fix*
 **`UXGPRO` `port_table[].name` auf `eth0..eth3` umgestellt (behebt `pattern: eth[0-9]{1,2}` endgültig!)**
 - UniFi Network 11.2 kopiert `port_table[].name` beim Speichern von *Gateway Ports* direkt in `ethernet_overrides[].ifname`. Durch die Umstellung von `"Port 1 (LAN)"` auf `"eth0"`..`"eth3"` gehen alle WAN-/LAN-Port-Zuweisungen jetzt ohne `400 InvalidValue` durch!

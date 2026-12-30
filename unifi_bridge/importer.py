@@ -747,15 +747,20 @@ async def apply_import(
                     )
                     continue
                 extra: dict[str, Any] = {}
-                if target.get("ethernet_overrides"):
-                    extra["ethernet_overrides"] = target["ethernet_overrides"]
-                elif str(target.get("model") or "").upper() == "UXGPRO":
+                if str(target.get("model") or "").upper() == "UXGPRO":
+                    has_wan2 = any(
+                        str(n.get("wan_networkgroup") or "").upper() == "WAN2"
+                        for n in existing_nets
+                        if n.get("purpose") == "wan"
+                    ) or any(n.purpose == "wan2" for n in bundle.networks)
                     extra["ethernet_overrides"] = [
                         {"ifname": "eth0", "networkgroup": "LAN"},
                         {"ifname": "eth1", "networkgroup": "LAN2"},
                         {"ifname": "eth2", "networkgroup": "WAN"},
-                        {"ifname": "eth3", "networkgroup": "WAN2"},
+                        {"ifname": "eth3", "networkgroup": "WAN2" if has_wan2 else "LAN2"},
                     ]
+                elif target.get("ethernet_overrides"):
+                    extra["ethernet_overrides"] = target["ethernet_overrides"]
                 await api.rename_device(str(target["_id"]), dev.name, extra_fields=extra or None)
                 created_count += 1
                 results["devices"].append({"mac": dev.mac, "name": dev.name, "status": "imported"})

@@ -926,6 +926,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "UniFi Network 11.2 kopiert port_table[].name direkt in ethernet_overrides[].ifname — die Umstellung von 'Port 1 (LAN)' auf 'eth0'..'eth3' lässt WAN-Port-Zuweisungen in Settings->Internet sofort sauber speichern.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=16,
+        build=68,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO Gateway-Port-Mapping im Importer immer kanonisch schreiben (eth2=WAN, eth3=WAN2)",
+        changes=(
+            "Beim Geräte-Sync in UniFi schreibt der Importer für UXGPRO jetzt immer die saubere ethernet_overrides-Zuordnung (eth0=LAN, eth1=LAN2, eth2=WAN, eth3=WAN2 bzw. LAN2) per PUT rest/device/{id}, statt bestehende kaputte/vertauschte Overrides aus UniFi beizubehalten.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
