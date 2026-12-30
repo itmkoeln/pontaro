@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.4 (Build 56) — 2026-12-30 · *Fix*
+**Korrekte `UXG Pro` Hardware-Port-Belegung (`Port 1=eth0 WAN1`, `Port 2=eth2 WAN2`, `Port 3=eth1 LAN1`, `Port 4=eth3 LAN2`)**
+- Richtet `wan1`, `wan2`, `port_table`, `if_table`, `ethernet_table` und `ethernet_overrides` exakt auf das echte Ubiquiti UXG Pro Hardware-Layout aus.
+
 ## 1.39.3 (Build 55) — 2026-12-30 · *Fix*
 **`UXGPRO` `if_table` & `ethernet_table` Alignment (`eth0`..`eth3`) für Live-WAN-Aktivität in UniFi 11.2**
 - Richtet `if_table` und `ethernet_table` beim `UXGPRO` exakt auf `eth0..eth3` aus (passend zu `wan1.ifname=eth2`, `wan2.ifname=eth3` und `port_table`), damit UniFi Network 11.2 Downstream-/Upstream-Aktivität, Uptime & Latenz direkt zuordnen kann.

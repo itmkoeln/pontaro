@@ -741,10 +741,10 @@ async def apply_import(
                     extra["ethernet_overrides"] = target["ethernet_overrides"]
                 elif str(target.get("model") or "").upper() == "UXGPRO":
                     extra["ethernet_overrides"] = [
-                        {"ifname": "eth0", "networkgroup": "LAN"},
-                        {"ifname": "eth1", "networkgroup": "LAN2"},
-                        {"ifname": "eth2", "networkgroup": "WAN"},
-                        {"ifname": "eth3", "networkgroup": "WAN2"},
+                        {"ifname": "eth0", "networkgroup": "WAN"},
+                        {"ifname": "eth2", "networkgroup": "WAN2"},
+                        {"ifname": "eth1", "networkgroup": "LAN"},
+                        {"ifname": "eth3", "networkgroup": "LAN2"},
                     ]
                 await api.rename_device(str(target["_id"]), dev.name, extra_fields=extra or None)
                 created_count += 1

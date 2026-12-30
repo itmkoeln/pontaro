@@ -268,9 +268,11 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         wan_iface = snapshot.interfaces[0]
     wan2_iface = next((i for i in snapshot.interfaces if i.is_wan2), None)
 
-    # UXG Pro expects eth2 (Port 3) for WAN1 and eth3 (Port 4) for WAN2 in if_table/port_table
-    wan1_ifname = "eth2" if is_uxg else (wan_iface.name if wan_iface else "eth0")
-    wan2_ifname = "eth3" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
+    # Real Ubiquiti UXG Pro hardware layout:
+    #   Port 1 (RJ45) = eth0 (WAN1), Port 2 (SFP+) = eth2 (WAN2),
+    #   Port 3 (RJ45) = eth1 (LAN1), Port 4 (SFP+) = eth3 (LAN2)
+    wan1_ifname = "eth0" if is_uxg else (wan_iface.name if wan_iface else "eth0")
+    wan2_ifname = "eth2" if is_uxg else (wan2_iface.name if wan2_iface else "eth2")
 
     uptime_stats: dict[str, Any] = {}
     if wan_iface is not None:
@@ -280,7 +282,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.uptime_seconds,
             snapshot.gateway_ip,
             ifname_override=wan1_ifname,
-            port_idx=3 if is_uxg else 1,
+            port_idx=1,
         )
         payload["wan1"] = wan_block
         # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
@@ -293,7 +295,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             snapshot.gateway_health_wan2,
             snapshot.uptime_seconds,
             ifname_override=wan2_ifname,
-            port_idx=4 if is_uxg else 2,
+            port_idx=2,
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
@@ -308,14 +310,15 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         payload["uptime_stats"] = uptime_stats
 
     if is_uxg:
-        # Expose UXG Pro's 4 physical ports (LAN1 eth0, LAN2 SFP+ eth1, WAN1 eth2, WAN2 SFP+ eth3)
+        # Real UXG Pro 4-port hardware order: Port 1 eth0 (WAN1), Port 2 eth2 (WAN2 SFP+),
+        # Port 3 eth1 (LAN1), Port 4 eth3 (LAN2 SFP+)
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
         port_defs = [
-            (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
-            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
-            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
-            (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
+            (1, "Port 1 (WAN1)", "eth0", "GE", True, wan_iface),
+            (2, "Port 2 (WAN2 SFP+)", "eth2", "SFP+", True, wan2_iface),
+            (3, "Port 3 (LAN1)", "eth1", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
+            (4, "Port 4 (LAN2 SFP+)", "eth3", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
         ]
         for pidx, pname, ifn, media, is_up_port, iface in port_defs:
             gw_ports.append(
