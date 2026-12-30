@@ -17,6 +17,7 @@ from unifi_bridge.adapters.base import (
     DeviceSnapshot,
     GatewayHealth,
     InterfaceInfo,
+    PortForwardRule,
     SpeedtestResult,
     SystemStats,
     UpdateStatus,
@@ -161,6 +162,7 @@ class OpnsenseAdapter(VendorAdapter):
         ipsec_raw = await self._try_get_json("/api/ipsec/sessions/search_phase1") or {}
         ovpn_raw = await self._try_get_json("/api/openvpn/service/search_sessions") or {}
         speedtest_raw = await self._try_get_json("/api/speedtest/service/showstat") or {}
+        dnat_raw = await self._try_get_json("/api/firewall/d_nat/search_rule") or {}
 
         # System telemetry
         uptime_seconds = _parse_opnsense_uptime(sys_time.get("uptime"))
@@ -229,6 +231,15 @@ class OpnsenseAdapter(VendorAdapter):
                 elif isinstance(cfg.get("ipaddr"), str):
                     ip_addr = cfg["ipaddr"]
 
+                ipv6_addrs: list[str] = []
+                for v6 in (cfg.get("ipv6") or []) if isinstance(cfg.get("ipv6"), list) else []:
+                    if isinstance(v6, dict) and v6.get("ipaddr"):
+                        bits = v6.get("subnetbits")
+                        addr_str = f"{v6['ipaddr']}/{bits}" if bits else str(v6["ipaddr"])
+                        ipv6_addrs.append(addr_str)
+                    elif isinstance(v6, str) and v6:
+                        ipv6_addrs.append(v6)
+
                 st = self._find_interface_stat(stats_map, if_name, cfg.get("device"))
                 status_str = str(cfg.get("status") or "up").lower()
                 is_up = status_str not in ("down", "no carrier", "inactive")
@@ -292,6 +303,7 @@ class OpnsenseAdapter(VendorAdapter):
                         tx_bytes_r=tx_bytes_r,
                         rx_packets_r=rx_packets_r,
                         tx_packets_r=tx_packets_r,
+                        ipv6_addresses=ipv6_addrs,
                     )
                 )
 
@@ -364,6 +376,22 @@ class OpnsenseAdapter(VendorAdapter):
         # Speedtest history (os-speedtest-community)
         speedtest = self._parse_speedtest(speedtest_raw)
 
+        # Port-Forwarding / D-NAT rules
+        port_forwards: list[PortForwardRule] = []
+        for row in (dnat_raw.get("rows", []) if isinstance(dnat_raw, dict) else []):
+            if not isinstance(row, dict):
+                continue
+            port_forwards.append(
+                PortForwardRule(
+                    name=str(row.get("descr") or row.get("description") or "NAT-Rule"),
+                    protocol=str(row.get("protocol") or "tcp").lower(),
+                    external_port=str(row.get("destination_port") or row.get("dst_port") or ""),
+                    internal_ip=str(row.get("target") or ""),
+                    internal_port=str(row.get("local_port") or row.get("destination_port") or ""),
+                    enabled=str(row.get("disabled") or "0") not in ("1", "true", "True"),
+                )
+            )
+
         snapshot = DeviceSnapshot(
             vendor=self.vendor_name,
             device_id=f"opnsense:{primary_mac}",
@@ -393,6 +421,7 @@ class OpnsenseAdapter(VendorAdapter):
             gateway_health_wan2=gateway_health_wan2,
             vpn_tunnels=vpn_tunnels,
             speedtest=speedtest,
+            port_forwards=port_forwards,
         )
         return [snapshot]
 

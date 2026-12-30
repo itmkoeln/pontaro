@@ -553,6 +553,49 @@ class BridgeDaemon:
                     "wan_rx_mbps": round((wan_iface.rx_bytes_r * 8) / 1_000_000, 2) if wan_iface else None,
                     "wan_tx_mbps": round((wan_iface.tx_bytes_r * 8) / 1_000_000, 2) if wan_iface else None,
                     "wan_latency_ms": round(snap.gateway_health.latency_ms, 1) if snap.gateway_health else None,
+                    "locating": snap.locating,
+                    "temperature_c": snap.sys_stats.temperature_c,
+                    "fan_level": snap.sys_stats.fan_level,
+                    "power_consumption_w": snap.sys_stats.power_consumption_w,
+                    "ipv6_addresses": [a for i in snap.interfaces for a in i.ipv6_addresses][:6],
+                    "vpn_tunnels": [
+                        {
+                            "name": v.name,
+                            "type": v.vpn_type,
+                            "up": v.up,
+                            "peers": v.peers_online,
+                            "rx_bytes": v.rx_bytes,
+                            "tx_bytes": v.tx_bytes,
+                        }
+                        for v in snap.vpn_tunnels
+                    ],
+                    "speedtest": (
+                        {
+                            "download_mbps": round(snap.speedtest.download_mbps, 1),
+                            "upload_mbps": round(snap.speedtest.upload_mbps, 1),
+                            "latency_ms": round(snap.speedtest.latency_ms, 1),
+                            "rundate": snap.speedtest.rundate,
+                            "server": snap.speedtest.server,
+                        }
+                        if snap.speedtest
+                        else None
+                    ),
+                    "line_telemetry": (
+                        {
+                            "access_type": snap.line_telemetry.access_type,
+                            "down_sync_kbps": snap.line_telemetry.down_sync_kbps,
+                            "up_sync_kbps": snap.line_telemetry.up_sync_kbps,
+                            "snr_down_db": snap.line_telemetry.snr_down_db,
+                            "crc_errors": snap.line_telemetry.crc_errors,
+                            "cellular_rsrp_dbm": snap.line_telemetry.cellular_rsrp_dbm,
+                            "cellular_band": snap.line_telemetry.cellular_band,
+                            "cellular_operator": snap.line_telemetry.cellular_operator,
+                        }
+                        if snap.line_telemetry
+                        else None
+                    ),
+                    "port_forwards_count": len(snap.port_forwards),
+                    "neighbor_aps_count": len(snap.scan_table),
                     "sfp_modules": [
                         {
                             "port": p.name,

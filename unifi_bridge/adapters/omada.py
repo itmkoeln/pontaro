@@ -14,6 +14,7 @@ from unifi_bridge.adapters.base import (
     DeviceSnapshot,
     InterfaceInfo,
     LldpNeighbor,
+    NeighborApInfo,
     PortInfo,
     SfpInfo,
     StationInfo,
@@ -270,6 +271,35 @@ class OmadaAdapter(VendorAdapter):
                     except ValueError:
                         pass
 
+        # Fetch optional Rogue / Neighbor AP RF environment scan for UniFi scan_table
+        rogue_aps_raw: list[dict[str, Any]] = []
+        try:
+            rogue_res = await self._api_get(f"{prefix}/insight/rogueAps", params={"page": 1, "pageSize": 50})
+            if isinstance(rogue_res, dict) and isinstance(rogue_res.get("data"), list):
+                rogue_aps_raw = rogue_res["data"]
+        except Exception:
+            pass
+        scan_table: list[NeighborApInfo] = []
+        for rap in rogue_aps_raw:
+            if not isinstance(rap, dict) or not rap.get("mac"):
+                continue
+            try:
+                rbssid = normalize_mac(str(rap["mac"]))
+            except ValueError:
+                continue
+            ch = _parse_int(rap.get("channel"), 6)
+            scan_table.append(
+                NeighborApInfo(
+                    bssid=rbssid,
+                    essid=str(rap.get("ssid") or ""),
+                    channel=ch,
+                    freq_mhz=2412 + (ch - 1) * 5 if ch <= 14 else 5000 + ch * 5,
+                    rssi=_parse_int(rap.get("signalLevel") or rap.get("rssi"), -75),
+                    security=str(rap.get("security") or "wpa2").lower(),
+                    radio="ng" if ch <= 14 else "na",
+                )
+            )
+
         snapshots: list[DeviceSnapshot] = []
         for dev in devices_raw:
             raw_mac = dev.get("mac")
@@ -420,6 +450,7 @@ class OmadaAdapter(VendorAdapter):
                     vaps=vaps,
                     lldp_neighbors=lldp_neighbors,
                     uplink=uplink_info,
+                    scan_table=scan_table if role == DeviceRole.AP else [],
                 )
             )
 
@@ -514,10 +545,25 @@ class OmadaAdapter(VendorAdapter):
                     poe_current_ma=_parse_float(poe_info.get("current")),
                     pvid=pvid_val,
                     port_profile=str(p.get("profileName") or ""),
+                    stp_state="blocking" if str(p.get("stpStatus") or "").lower() in ("blocking", "discarding") else ("forwarding" if is_up else "disabled"),
+                    isolation=bool(p.get("portIsolation") or p.get("isolation")),
                     sfp=sfp_info,
                     mac_table=mac_table,
                 )
             )
+        # Resolve LAG groups (lagId -> leader agg_port_idx)
+        lag_leader: dict[str, int] = {}
+        for idx, p in enumerate(raw_ports, start=1):
+            if not isinstance(p, dict):
+                continue
+            lag_id = p.get("lagId")
+            if lag_id:
+                key = str(lag_id)
+                port_idx = _parse_int(p.get("port"), idx)
+                leader = lag_leader.setdefault(key, port_idx)
+                for po in ports:
+                    if po.port_idx == port_idx:
+                        po.agg_port_idx = leader
         return ports
 
     def _build_ap_vaps(
@@ -556,6 +602,11 @@ class OmadaAdapter(VendorAdapter):
                 vap.tx_retries = _parse_int(rf.get("txRetries"))
             if rf.get("noise") is not None:
                 vap.noise_dbm = _parse_int(rf.get("noise"), -95)
+            cw = rf.get("channelWidth") or rf.get("bandWidth")
+            if cw is not None:
+                cw_int = _parse_int(str(cw).replace("MHz", "").replace("HT", "").strip())
+                if cw_int in (20, 40, 80, 160, 320):
+                    vap.channel_width_mhz = cw_int
             sat = dev_obj.get("satisfaction") or rf.get("satisfaction")
             if sat is not None:
                 vap.satisfaction = max(0, min(100, _parse_int(sat)))

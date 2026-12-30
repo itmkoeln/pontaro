@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.29.0 (Build 35) — 2026-12-30 · *Milestone*
+**Switch/AP/Modem Feinschliff (STP, LAG, 320 MHz, `scan_table`, IPv6, NAT, 5G) & UniFi Network Controller v9 WebUI**
+- **Switch & AP:** STP/RSTP-Status (`stp_state`, `stp_pathcost`), LAG/LACP-Gruppen (`agg_port_idx`), Port-Isolation, AP-Kanalbreite (`ht`: 20/40/80/160/320 MHz) und Nachbar-AP-Umgebungsscan (`scan_table`).
+- **Modem & Gateway:** IPv6-WAN/LAN-Adressen (OPNsense & MikroTik), Port-Forwarding/NAT-Regeln (OPNsense D-NAT & FRITZ!Box TR-064) sowie 5G/LTE-Zellwerte (RSRP, RSRQ, SINR, Band, Netzbetreiber via `WANMobileConnection:1`).
+- **UniFi Network Controller v9 WebUI:** Überarbeitetes Obsidian + UniFi-Blue (`#006fff`) Design mit Live-Hero-Strip (WAN, Speedtest-Button, VPN-Tunnel, Modem/5G-Leitung), Locate-LED-Buttons pro Gerät und bidirektionalem Config-Sync (`Import` ↔ `Export`) direkt in der Oberfläche.
+
 ## 1.28.0 (Build 34) — 2026-12-30 · *Milestone*
 **100 % Live-Backend-Komplettierung: VPN-Tunnel, Speedtest, OPNsense Temp/Shaper, MikroTik RF/VLAN & Bidirektionaler Exporter**
 - **OPNsense:** Live-Temperatursensoren (`/api/diagnostics/system/systemTemperature`), WireGuard/IPsec/OpenVPN Tunnel-Status & Durchsatz (`vpn_table` + `network_table`), Speedtest-Historie & Live-Trigger (`speedtest-status` / `cmd: speedtest`) sowie Traffic-Shaper Client-Bandbreitenlimits.

@@ -182,3 +182,99 @@ async def test_fritzbox_line_telemetry_and_bidirectional_exporter() -> None:
         assert res["created_wlans"] == ["Guest-WiFi"]
         assert any(m == "PUT" and p == "/rest/interface/bridge/vlan" for m, p, _ in mt_calls)
         assert any(m == "PUT" and p == "/rest/interface/wifi" for m, p, _ in mt_calls)
+
+
+@pytest.mark.asyncio
+async def test_stp_lag_channel_width_ipv6_port_forwards_and_5g_cellular() -> None:
+    # 1. OPNsense IPv6 WAN + D-NAT Port-Forwards
+    def opn_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/diagnostics/interface/getInterfaceConfig":
+            return httpx.Response(
+                200,
+                json={
+                    "wan": {
+                        "macaddr": "00:0c:29:fe:5b:01",
+                        "ipv4": [{"ipaddr": "10.0.0.2", "subnetbits": 24}],
+                        "ipv6": [{"ipaddr": "2001:db8::2", "subnetbits": 64}],
+                        "status": "up",
+                        "description": "WAN",
+                    }
+                },
+            )
+        if path == "/api/firewall/d_nat/search_rule":
+            return httpx.Response(
+                200,
+                json={"rows": [{"descr": "HTTPS-Proxy", "protocol": "tcp", "destination_port": "443", "target": "10.11.0.50", "local_port": "443", "disabled": "0"}]},
+            )
+        return httpx.Response(200, json={})
+
+    opn_cfg = OpnsenseConfig(enabled=True, url="https://10.11.0.1", api_key="k", api_secret="s", unifi_model="UXGPRO")
+    async with httpx.AsyncClient(base_url=opn_cfg.url, transport=httpx.MockTransport(opn_handler)) as http:
+        gw = (await OpnsenseAdapter(opn_cfg, http_client=http).poll_all())[0]
+        assert gw.interfaces[0].ipv6_addresses == ["2001:db8::2/64"]
+        assert len(gw.port_forwards) == 1
+        assert gw.port_forwards[0].name == "HTTPS-Proxy"
+        payload = build_inform_payload(gw, DeviceAdoptState(mac=gw.mac, adopted=True), "http://10.11.0.10:8080/inform")
+        assert payload["wan1"]["ipv6"] == ["2001:db8::2/64"]
+
+    # 2. MikroTik STP + LAG Bonding + 160 MHz channel width
+    def mt_handler(request: httpx.Request) -> httpx.Response:
+        p = request.url.path
+        if p == "/rest/system/resource":
+            return httpx.Response(200, json={"board-name": "CRS317-1G-16S+RM", "version": "7.18", "uptime": "1d"})
+        if p == "/rest/interface":
+            return httpx.Response(
+                200,
+                json=[
+                    {"name": "sfp-sfpplus1", "type": "ether", "mac-address": "D4:01:C3:11:22:01", "running": "true", "disabled": "false"},
+                    {"name": "sfp-sfpplus2", "type": "ether", "mac-address": "D4:01:C3:11:22:02", "running": "true", "disabled": "false"},
+                ],
+            )
+        if p == "/rest/interface/bridge/port":
+            return httpx.Response(200, json=[{"interface": "sfp-sfpplus1", "pvid": "1", "role": "designated-port"}, {"interface": "sfp-sfpplus2", "pvid": "1", "role": "alternate-port"}])
+        if p == "/rest/interface/bonding":
+            return httpx.Response(200, json=[{"name": "lag-core", "slaves": "sfp-sfpplus1,sfp-sfpplus2", "disabled": "false"}])
+        return httpx.Response(200, json=[])
+
+    mt_cfg = MikrotikDeviceConfig(name="CRS317", url="https://10.11.0.2", username="admin", password="pw")
+    async with httpx.AsyncClient(base_url=mt_cfg.url, transport=httpx.MockTransport(mt_handler)) as http:
+        sw = (await MikrotikAdapter(mt_cfg, http_client=http).poll_all())[0]
+        assert sw.ports[0].stp_state == "forwarding"
+        assert sw.ports[1].stp_state == "blocking"
+        assert sw.ports[0].agg_port_idx == 1
+        assert sw.ports[1].agg_port_idx == 1
+        sw_payload = build_inform_payload(sw, DeviceAdoptState(mac=sw.mac, adopted=True), "http://10.11.0.10:8080/inform")
+        assert sw_payload["port_table"][1]["stp_state"] == "blocking"
+        assert sw_payload["port_table"][1]["agg_port_idx"] == 1
+
+    # 3. FRITZ!Box 6850 5G cellular telemetry + port-forwarding
+    def _soap(tag: str, fields: dict[str, str]) -> bytes:
+        inner = "".join(f"<{k}>{v}</{k}>" for k, v in fields.items())
+        return (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">'
+            f'<s:Body><u:{tag}Response xmlns:u="urn:test:1">{inner}</u:{tag}Response></s:Body></s:Envelope>'
+        ).encode("utf-8")
+
+    def fb5g_handler(request: httpx.Request) -> httpx.Response:
+        a = request.headers.get("SoapAction", "").strip('"')
+        if "DeviceInfo:1#GetInfo" in a:
+            return httpx.Response(200, content=_soap("GetInfo", {"NewModelName": "FRITZ!Box 6850 5G", "NewSoftwareVersion": "8.02", "NewSerialNumber": "AABBCC556677", "NewUpTime": "1200"}))
+        if "WANMobileConnection:1#GetInfo" in a:
+            return httpx.Response(200, content=_soap("GetInfo", {"NewRSRP": "-84", "NewRSRQ": "-9", "NewSINR": "18", "NewBand": "n78", "NewNetworkName": "Telekom.de"}))
+        if "GetPortMappingNumberOfEntries" in a:
+            return httpx.Response(200, content=_soap("GetPortMappingNumberOfEntries", {"NewPortMappingNumberOfEntries": "1"}))
+        if "GetGenericPortMappingEntry" in a:
+            return httpx.Response(200, content=_soap("GetGenericPortMappingEntry", {"NewPortMappingDescription": "WireGuard", "NewProtocol": "UDP", "NewExternalPort": "51820", "NewInternalClient": "10.0.0.2", "NewInternalPort": "51820", "NewEnabled": "1"}))
+        return httpx.Response(500)
+
+    fb5g_cfg = FritzboxDeviceConfig(name="FRITZ!Box 6850 5G", url="https://10.1.0.1:49443", username="fb", password="pw")
+    async with httpx.AsyncClient(base_url=fb5g_cfg.url, transport=httpx.MockTransport(fb5g_handler)) as http:
+        fb = (await FritzboxAdapter(fb5g_cfg, http_client=http).poll_all())[0]
+        assert fb.line_telemetry is not None
+        assert fb.line_telemetry.cellular_rsrp_dbm == -84
+        assert fb.line_telemetry.cellular_band == "n78"
+        assert fb.line_telemetry.cellular_operator == "Telekom.de"
+        assert len(fb.port_forwards) == 1
+        assert fb.port_forwards[0].name == "WireGuard"

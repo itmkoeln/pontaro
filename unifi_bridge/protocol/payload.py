@@ -98,6 +98,7 @@ def build_inform_payload(
                 "tx_errors": iface.tx_errors,
                 "rx_dropped": iface.rx_dropped,
                 "tx_dropped": iface.tx_dropped,
+                **({"ipv6": iface.ipv6_addresses} if iface.ipv6_addresses else {}),
             }
             for iface in snapshot.interfaces
         ]
@@ -191,6 +192,7 @@ def _build_wan_block(
         "latency": latency_ms,
         "uptime": max(1, int(uptime_seconds)),
         "type": "wire",
+        **({"ipv6": iface.ipv6_addresses} if iface.ipv6_addresses else {}),
     }
     uptime_stat = {
         "availability": round(availability, 2),
@@ -355,6 +357,13 @@ def _serialize_port_entry(port: Any) -> dict[str, Any]:
         entry["tagged_vlans"] = port.tagged_vlans
     if port.port_profile:
         entry["portconf_name"] = port.port_profile
+    if port.stp_state:
+        entry["stp_state"] = port.stp_state
+        entry["stp_pathcost"] = port.stp_pathcost
+    if port.agg_port_idx is not None:
+        entry["agg_port_idx"] = port.agg_port_idx
+    if port.isolation:
+        entry["port_isolation"] = True
     if port.sfp and port.sfp.present:
         sfp = port.sfp
         entry["sfp_found"] = True
@@ -401,6 +410,7 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
                 "radio": vap.radio,
                 "name": radio_name,
                 "channel": vap.channel,
+                "ht": vap.channel_width_mhz,
                 "tx_power": vap.tx_power_dbm,
                 "max_txpower": 24,
                 "min_txpower": 6,
@@ -470,3 +480,16 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
 
     payload["radio_table"] = list(radios_seen.values())
     payload["vap_table"] = vap_table
+    if snapshot.scan_table:
+        payload["scan_table"] = [
+            {
+                "bssid": nb.bssid,
+                "essid": nb.essid,
+                "channel": nb.channel,
+                "freq": nb.freq_mhz,
+                "rssi": nb.rssi,
+                "security": nb.security,
+                "radio": nb.radio,
+            }
+            for nb in snapshot.scan_table
+        ]

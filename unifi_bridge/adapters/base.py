@@ -70,10 +70,7 @@ class InterfaceInfo:
     tx_errors: int = 0
     rx_dropped: int = 0
     tx_dropped: int = 0
-    rx_bytes_r: float = 0.0
-    tx_bytes_r: float = 0.0
-    rx_packets_r: float = 0.0
-    tx_packets_r: float = 0.0
+    ipv6_addresses: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -123,6 +120,10 @@ class PortInfo:
     pvid: int | None = None
     tagged_vlans: list[int] = field(default_factory=list)
     port_profile: str = ""
+    stp_state: str = ""  # "forwarding" | "blocking" | "disabled"
+    stp_pathcost: int = 0
+    agg_port_idx: int | None = None  # LAG / LACP group leader port_idx
+    isolation: bool = False
     sfp: SfpInfo | None = None
     mac_table: list[dict[str, object]] = field(default_factory=list)
 
@@ -155,6 +156,7 @@ class VapInfo:
     bssid: str
     radio: str = "na"  # "ng" (2.4GHz), "na" (5GHz), "6e" (6GHz)
     channel: int = 36
+    channel_width_mhz: int = 80  # 20 | 40 | 80 | 160 | 320
     tx_power_dbm: int = 20
     is_guest: bool = False
     up: bool = True
@@ -243,6 +245,36 @@ class LineTelemetry:
     crc_errors: int = 0
     fec_errors: int = 0
     modulation: str = ""
+    cellular_rsrp_dbm: int | None = None
+    cellular_rsrq_db: int | None = None
+    cellular_sinr_db: int | None = None
+    cellular_band: str = ""
+    cellular_operator: str = ""
+
+
+@dataclass
+class NeighborApInfo:
+    """Real neighboring / rogue AP observed in RF environment scan (UniFi scan_table)."""
+
+    bssid: str
+    essid: str = ""
+    channel: int = 1
+    freq_mhz: int = 2412
+    rssi: int = -75
+    security: str = "wpa2"
+    radio: str = "ng"
+
+
+@dataclass
+class PortForwardRule:
+    """Real NAT / Port-Forwarding rule on Gateway/Modem."""
+
+    name: str
+    protocol: str = "tcp"
+    external_port: str = ""
+    internal_ip: str = ""
+    internal_port: str = ""
+    enabled: bool = True
 
 
 @dataclass
@@ -271,6 +303,8 @@ class DeviceSnapshot:
     vpn_tunnels: list[VpnTunnelInfo] = field(default_factory=list)
     speedtest: SpeedtestResult | None = None
     line_telemetry: LineTelemetry | None = None
+    scan_table: list[NeighborApInfo] = field(default_factory=list)
+    port_forwards: list[PortForwardRule] = field(default_factory=list)
     update_status: UpdateStatus | None = None
     locating: bool = False
 

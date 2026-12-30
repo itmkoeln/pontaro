@@ -19,6 +19,7 @@ from unifi_bridge.adapters.base import (
     DeviceSnapshot,
     InterfaceInfo,
     LineTelemetry,
+    PortForwardRule,
     StationInfo,
     SystemStats,
     UpdateStatus,
@@ -484,19 +485,29 @@ class FritzboxAdapter(VendorAdapter):
             "urn:dslforum-org:service:WANDSLInterfaceConfig:1",
             "GetStatisticsTotal",
         ) or {}
+        mobile_info = await self._try_soap_call(
+            "/upnp/control/wanmobileconn1",
+            "urn:dslforum-org:service:WANMobileConnection:1",
+            "GetInfo",
+        ) or {}
         wan_crc_errors = _parse_int(dsl_stats.get("NewCRCErrors"))
         wan_fec_errors = _parse_int(dsl_stats.get("NewFECErrors"))
         down_bps = _parse_int(wan_link.get("NewLayer1DownstreamMaxBitRate"))
         up_bps = _parse_int(wan_link.get("NewLayer1UpstreamMaxBitRate"))
         access_type = str(wan_link.get("NewWANAccessType") or (profile.connection_type if profile else "")).strip()
         line_telemetry: LineTelemetry | None = None
-        if dsl_info or dsl_stats or access_type:
+        if dsl_info or dsl_stats or mobile_info or access_type:
             def _opt_db(raw_val: Any) -> float | None:
                 if raw_val is None or str(raw_val).strip() == "":
                     return None
                 v = _parse_int(raw_val)
                 # TR-064 reports SNR/attenuation in 0.1 dB units when > 100
                 return round(v / 10.0, 1) if v > 100 else float(v)
+
+            def _opt_int(raw_val: Any) -> int | None:
+                if raw_val is None or str(raw_val).strip() == "":
+                    return None
+                return _parse_int(raw_val)
 
             line_telemetry = LineTelemetry(
                 access_type=access_type or "WAN",
@@ -508,6 +519,39 @@ class FritzboxAdapter(VendorAdapter):
                 crc_errors=wan_crc_errors,
                 fec_errors=wan_fec_errors,
                 modulation=str(dsl_info.get("NewModulationType") or ""),
+                cellular_rsrp_dbm=_opt_int(mobile_info.get("NewRSRP") or mobile_info.get("NewX_AVM-DE_RSRP")),
+                cellular_rsrq_db=_opt_int(mobile_info.get("NewRSRQ") or mobile_info.get("NewX_AVM-DE_RSRQ")),
+                cellular_sinr_db=_opt_int(mobile_info.get("NewSINR") or mobile_info.get("NewX_AVM-DE_SINR")),
+                cellular_band=str(mobile_info.get("NewBand") or mobile_info.get("NewX_AVM-DE_Band") or ""),
+                cellular_operator=str(mobile_info.get("NewNetworkName") or mobile_info.get("NewCurrentAccessTechnology") or ""),
+            )
+
+        # Port-Forwarding rules via TR-064 WANIPConnection:1
+        port_forwards: list[PortForwardRule] = []
+        pm_cnt_res = await self._try_soap_call(
+            "/upnp/control/wanipconnection1",
+            "urn:dslforum-org:service:WANIPConnection:1",
+            "GetPortMappingNumberOfEntries",
+        )
+        pm_count = min(64, _parse_int((pm_cnt_res or {}).get("NewPortMappingNumberOfEntries")))
+        for pm_idx in range(pm_count):
+            pm = await self._try_soap_call(
+                "/upnp/control/wanipconnection1",
+                "urn:dslforum-org:service:WANIPConnection:1",
+                "GetGenericPortMappingEntry",
+                {"NewPortMappingIndex": pm_idx},
+            )
+            if not pm:
+                continue
+            port_forwards.append(
+                PortForwardRule(
+                    name=str(pm.get("NewPortMappingDescription") or f"Port-{pm_idx + 1}"),
+                    protocol=str(pm.get("NewProtocol") or "TCP").lower(),
+                    external_port=str(pm.get("NewExternalPort") or ""),
+                    internal_ip=str(pm.get("NewInternalClient") or ""),
+                    internal_port=str(pm.get("NewInternalPort") or ""),
+                    enabled=str(pm.get("NewEnabled") or "1") in ("1", "true", "True"),
+                )
             )
 
         rx_bytes = _parse_int(wan_rx_res.get("NewTotalBytesReceived"))
@@ -699,6 +743,7 @@ class FritzboxAdapter(VendorAdapter):
                 vaps=vaps,
                 arp_table=arp_table,
                 line_telemetry=line_telemetry,
+                port_forwards=port_forwards,
             )
         ]
 

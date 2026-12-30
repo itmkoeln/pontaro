@@ -489,6 +489,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Bidirektionaler Config-Exporter (exporter.py + POST /api/export/preview & /api/export/apply): Synchronisiert UniFi VLANs & WLANs live auf OPNsense, MikroTik RouterOS und TP-Link Omada.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=29,
+        fix=0,
+        build=35,
+        date="2026-12-30",
+        kind="milestone",
+        title="Switch/AP/Modem Feinschliff (STP, LAG, 320 MHz, scan_table, IPv6, NAT, 5G) & UniFi Network Controller v9 WebUI",
+        changes=(
+            "Switch & AP: STP/RSTP-Portstatus (stp_state), LAG/LACP-Bonding (agg_port_idx), Port-Isolation, Kanalbreite (ht: 20/40/80/160/320 MHz) sowie Nachbar-AP-Umgebungsscan (scan_table).",
+            "Modem & Gateway: IPv6-WAN/LAN-Adressen (OPNsense & MikroTik), Port-Forwarding/NAT-Auslesung (OPNsense D-NAT & FRITZ!Box TR-064) sowie 5G/LTE-Zellwerte (RSRP, RSRQ, SINR, Band, Netzbetreiber).",
+            "UniFi Network Controller v9 WebUI: Obsidian + UniFi-Blue (#006fff) Design, Live-Hero-Cards (WAN, Speedtest-Trigger, VPN, Modem/5G-Leitung), Locate-LED-Buttons pro Gerät und bidirektionaler Config-Sync (Import & Export) direkt im UI.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

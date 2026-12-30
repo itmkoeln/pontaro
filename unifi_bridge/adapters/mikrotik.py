@@ -165,6 +165,8 @@ class MikrotikAdapter(VendorAdapter):
         eth_raw = await self._try_get("/rest/interface/ethernet") or []
         poe_raw = await self._try_get("/rest/interface/ethernet/poe") or []
         ip_addrs_raw = await self._try_get("/rest/ip/address") or []
+        ipv6_addrs_raw = await self._try_get("/rest/ipv6/address") or []
+        bonding_raw = await self._try_get("/rest/interface/bonding") or []
         bridge_hosts_raw = await self._try_get("/rest/interface/bridge/host") or []
         bridge_ports_raw = await self._try_get("/rest/interface/bridge/port") or []
         bridge_vlans_raw = await self._try_get("/rest/interface/bridge/vlan") or []
@@ -299,13 +301,33 @@ class MikrotikAdapter(VendorAdapter):
                 }
             )
 
-        # Port VLAN mapping (PVID + tagged VLANs per interface name)
+        # IPv6 address lookup by interface name
+        ipv6_by_iface: dict[str, list[str]] = {}
+        for item in ipv6_addrs_raw if isinstance(ipv6_addrs_raw, list) else []:
+            if not isinstance(item, dict) or _parse_bool(item.get("disabled")):
+                continue
+            addr6 = str(item.get("address") or "").strip()
+            if_name6 = str(item.get("interface") or "").strip()
+            if addr6 and if_name6:
+                ipv6_by_iface.setdefault(if_name6, []).append(addr6)
+
+        # Port VLAN + STP mapping per interface name
         pvid_by_iface: dict[str, int] = {}
+        stp_by_iface: dict[str, tuple[str, int]] = {}
         for bp in (bridge_ports_raw if isinstance(bridge_ports_raw, list) else []):
             if isinstance(bp, dict) and bp.get("interface"):
+                if_n = str(bp["interface"])
                 pvid_val = _parse_int(bp.get("pvid"))
                 if pvid_val > 0:
-                    pvid_by_iface[str(bp["interface"])] = pvid_val
+                    pvid_by_iface[if_n] = pvid_val
+                role_s = str(bp.get("role") or "").lower()
+                if "alternate" in role_s or "backup" in role_s or "discard" in str(bp.get("status") or "").lower():
+                    stp_state = "blocking"
+                elif _parse_bool(bp.get("disabled")):
+                    stp_state = "disabled"
+                else:
+                    stp_state = "forwarding"
+                stp_by_iface[if_n] = (stp_state, _parse_int(bp.get("path-cost"), 10))
 
         tagged_by_iface: dict[str, set[int]] = {}
         for bv in (bridge_vlans_raw if isinstance(bridge_vlans_raw, list) else []):
@@ -388,6 +410,7 @@ class MikrotikAdapter(VendorAdapter):
                         tx_errors=_parse_int(iface.get("tx-error")),
                         rx_dropped=_parse_int(iface.get("rx-drop")),
                         tx_dropped=_parse_int(iface.get("tx-drop")),
+                        ipv6_addresses=ipv6_by_iface.get(if_name, []),
                     )
                 )
 
@@ -448,13 +471,26 @@ class MikrotikAdapter(VendorAdapter):
                         poe_current_ma=_parse_float(poe.get("poe-out-current")) if poe else 0.0,
                         pvid=pvid_by_iface.get(if_name),
                         tagged_vlans=sorted(tagged_by_iface.get(if_name, set())),
+                        stp_state=stp_by_iface.get(if_name, ("", 0))[0],
+                        stp_pathcost=stp_by_iface.get(if_name, ("", 0))[1],
                         sfp=sfp_info,
                         mac_table=port_fdb,
                     )
                 )
 
-        # Build real LLDP/CDP/MNDP neighbor table from /rest/ip/neighbor
+        # Map LAG / LACP bonding groups (/rest/interface/bonding) onto agg_port_idx
         port_idx_by_name = {p.name: p.port_idx for p in ports}
+        port_by_name = {p.name: p for p in ports}
+        for bond in bonding_raw if isinstance(bonding_raw, list) else []:
+            if not isinstance(bond, dict) or _parse_bool(bond.get("disabled")):
+                continue
+            slaves = [s.strip() for s in str(bond.get("slaves") or "").split(",") if s.strip() in port_idx_by_name]
+            if len(slaves) >= 2:
+                leader_idx = port_idx_by_name[slaves[0]]
+                for sl in slaves:
+                    port_by_name[sl].agg_port_idx = leader_idx
+
+        # Build real LLDP/CDP/MNDP neighbor table from /rest/ip/neighbor
         lldp_neighbors: list[LldpNeighbor] = []
         seen_lldp: set[tuple[int, str]] = set()
         for nb in neighbors_raw if isinstance(neighbors_raw, list) else []:
@@ -653,11 +689,15 @@ class MikrotikAdapter(VendorAdapter):
                     pass
             freq = _parse_int(wif.get("channel.frequency") or wif.get("frequency"), 5180)
             radio, channel = _freq_to_radio_and_channel(freq)
+            width_str = str(wif.get("channel.width") or wif.get("channel-width") or "80")
+            m_w = re.search(r"(320|160|80|40|20)", width_str)
+            ch_width = int(m_w.group(1)) if m_w else (20 if radio == "ng" else 80)
             vaps_by_name[if_name] = VapInfo(
                 essid=ssid,
                 bssid=bssid or "00:00:00:00:00:00",
                 radio=radio,
                 channel=channel,
+                channel_width_mhz=ch_width,
                 up=_parse_bool(wif.get("running", True)),
             )
 

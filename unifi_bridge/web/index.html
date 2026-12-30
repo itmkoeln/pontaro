@@ -6,45 +6,46 @@
   <title>Pontaro — Multi-Vendor UniFi Control Center</title>
   <style>
     :root {
-      --bg: #080d1a;
-      --bg-elev: #0f172a;
-      --bg-card: #131e35;
-      --bg-input: #0b1222;
-      --border: #22314f;
-      --border-focus: #3b82f6;
-      --text: #e2e8f0;
-      --text-muted: #94a3b8;
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
+      --bg: #0b0e14;
+      --bg-elev: #11151e;
+      --bg-card: #151a24;
+      --bg-input: #0e121a;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-focus: #006fff;
+      --text: #f1f5f9;
+      --text-muted: #8b95a7;
+      --primary: #006fff;
+      --primary-hover: #005ad4;
+      --success: #18c964;
+      --warning: #f5a524;
+      --danger: #f31260;
       --opnsense: #f97316;
       --omada: #06b6d4;
       --mikrotik: #a855f7;
-      --radius: 12px;
-      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --radius: 10px;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
     }
 
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #111d38 0%, var(--bg) 55%);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background: var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
     }
 
-    /* Sidebar */
+    /* Sidebar — UniFi Network Controller v9 Rail */
     .sidebar {
-      width: 260px;
-      background: rgba(15, 23, 42, 0.92);
+      width: 248px;
+      background: var(--bg-elev);
       border-right: 1px solid var(--border);
-      padding: 22px 16px;
+      padding: 18px 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       position: sticky;
       top: 0;
       height: 100vh;
@@ -55,24 +56,70 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 4px 10px 18px;
+      padding: 4px 10px 16px;
       border-bottom: 1px solid var(--border);
       margin-bottom: 10px;
     }
     .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #006fff, #00b4d8);
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 15px;
       color: #fff;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 111, 255, 0.45);
     }
-    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-    .brand span { font-size: 12px; color: var(--text-muted); }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand span { font-size: 11px; color: var(--text-muted); }
+
+    .unifi-hero {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .unifi-hero-card {
+      background: linear-gradient(180deg, rgba(0, 111, 255, 0.06) 0%, var(--bg-card) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .unifi-hero-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .unifi-hero-val {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .unifi-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .unifi-mini-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-locate-on {
+      background: rgba(0, 111, 255, 0.25) !important;
+      border-color: #006fff !important;
+      color: #60a5fa !important;
+    }
 
     .nav-btn {
       display: flex;
@@ -534,6 +581,9 @@
         </div>
       </div>
 
+      <!-- UniFi v9 Live Telemetry Strip (WAN, Speedtest, VPN, FRITZ!Box Line Health) -->
+      <div class="unifi-hero" id="unifi-live-hero"></div>
+
       <div class="card">
         <div class="toolbar">
           <div class="filter-group" id="vendor-filters">
@@ -783,10 +833,38 @@
     <section id="tab-importer" class="tab-panel">
       <div class="topbar">
         <div>
-          <h2>Konfiguration in UniFi importieren</h2>
-          <p>Liest VLANs/Netzwerke, WLANs/SSIDs, statische DHCP-Clients und Gerätenamen live vom Quellgerät aus und importiert ausgewählte Einträge in deinen UniFi Controller.</p>
+          <h2>Bidirektionaler Config-Sync (UniFi ↔ Geräte)</h2>
+          <p>Importiere VLANs, WLANs &amp; DHCP-Clients in UniFi oder rolle bestehende UniFi-VLANs &amp; -WLANs live auf OPNsense, MikroTik &amp; Omada aus.</p>
+        </div>
+        <div class="filter-group" id="sync-dir-tabs">
+          <button class="pill active" onclick="setSyncMode('import', this)">Gerät → UniFi (Import)</button>
+          <button class="pill" onclick="setSyncMode('export', this)">UniFi → Gerät (Export)</button>
         </div>
       </div>
+
+      <div id="export-panel" style="display:none;">
+        <div class="card">
+          <div class="toolbar">
+            <div class="field" style="min-width:280px;">
+              <label>Zielsystem für UniFi-Export</label>
+              <select id="export-target-select"></select>
+            </div>
+            <div class="actions" style="padding-top:18px;">
+              <button class="btn btn-primary" onclick="runExportPreview()">UniFi-Config laden (Diff)</button>
+              <button class="btn" id="btn-export-apply" onclick="runExportApply()" disabled>Ausgewählte auf Gerät pushen</button>
+            </div>
+          </div>
+          <div id="export-banner"></div>
+          <div id="export-preview-area" style="display:none;margin-top:14px;">
+            <h3 style="margin:0 0 8px;">UniFi VLANs / Netzwerke</h3>
+            <div class="table-wrap"><table><thead><tr><th>Push</th><th>Name</th><th>VLAN</th><th>Subnetz</th><th>Status auf Ziel</th></tr></thead><tbody id="exp-net-tbody"></tbody></table></div>
+            <h3 style="margin:16px 0 8px;">UniFi WLANs / SSIDs</h3>
+            <div class="table-wrap"><table><thead><tr><th>Push</th><th>SSID</th><th>Sicherheit</th><th>VLAN</th><th>Status auf Ziel</th></tr></thead><tbody id="exp-wlan-tbody"></tbody></table></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="import-panel">
 
       <div class="card">
         <div class="toolbar">
@@ -842,6 +920,7 @@
             </table>
           </div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -1063,9 +1142,53 @@
       renderDevices();
     }
 
+    function renderUnifiHero(devices) {
+      const hero = document.getElementById("unifi-live-hero");
+      if (!hero) return;
+      const gw = devices.find((d) => d.role === "gateway");
+      const allVpns = devices.flatMap((d) => d.vpn_tunnels || []);
+      const fbLine = devices.find((d) => d.line_telemetry);
+      const st = gw && gw.speedtest;
+
+      const wanCard = `
+        <div class="unifi-hero-card">
+          <div class="unifi-hero-head"><span>Internet &amp; Gateway</span><span>${gw ? escapeHtml(gw.unifi_model) : "Kein Gateway"}</span></div>
+          <div class="unifi-hero-val">${gw && gw.wan_rx_mbps !== null ? `↓ ${gw.wan_rx_mbps} / ↑ ${gw.wan_tx_mbps} Mbps` : "Warte auf Gateway…"}</div>
+          <div class="unifi-pill-row">
+            ${gw && gw.wan_latency_ms !== null ? `<span class="unifi-mini-pill">Latenz ${gw.wan_latency_ms} ms</span>` : ""}
+            ${gw && gw.ipv6_addresses && gw.ipv6_addresses.length ? `<span class="unifi-mini-pill">IPv6 aktiv (${gw.ipv6_addresses.length})</span>` : ""}
+            ${gw && gw.port_forwards_count ? `<span class="unifi-mini-pill">${gw.port_forwards_count} Port-Forwards</span>` : ""}
+          </div>
+        </div>`;
+
+      const speedCard = `
+        <div class="unifi-hero-card">
+          <div class="unifi-hero-head"><span>Speedtest &amp; VPN</span>${gw ? `<button class="btn btn-sm" onclick="triggerSpeedtest('${escapeHtml(gw.mac)}')">Speedtest</button>` : ""}</div>
+          <div class="unifi-hero-val">${st ? `↓ ${st.download_mbps} / ↑ ${st.upload_mbps} Mbps` : `${allVpns.filter((v) => v.up).length} / ${allVpns.length} VPN aktiv`}</div>
+          <div class="unifi-pill-row">
+            ${st ? `<span class="unifi-mini-pill">${st.latency_ms} ms · ${escapeHtml(st.server || "ISP")}</span>` : ""}
+            ${allVpns.slice(0, 3).map((v) => `<span class="unifi-mini-pill">${escapeHtml(v.type.toUpperCase())}: ${escapeHtml(v.name)}</span>`).join("")}
+          </div>
+        </div>`;
+
+      const lineCard = fbLine ? `
+        <div class="unifi-hero-card">
+          <div class="unifi-hero-head"><span>Modem / Leitung</span><span>${escapeHtml(fbLine.line_telemetry.access_type || "WAN")}</span></div>
+          <div class="unifi-hero-val">${Math.round((fbLine.line_telemetry.down_sync_kbps || 0) / 1000)} / ${Math.round((fbLine.line_telemetry.up_sync_kbps || 0) / 1000)} Mbps Sync</div>
+          <div class="unifi-pill-row">
+            ${fbLine.line_telemetry.snr_down_db !== null ? `<span class="unifi-mini-pill">SNR ${fbLine.line_telemetry.snr_down_db} dB</span>` : ""}
+            ${fbLine.line_telemetry.crc_errors ? `<span class="unifi-mini-pill">CRC ${fbLine.line_telemetry.crc_errors}</span>` : ""}
+            ${fbLine.line_telemetry.cellular_rsrp_dbm !== null ? `<span class="unifi-mini-pill">5G/LTE RSRP ${fbLine.line_telemetry.cellular_rsrp_dbm} dBm ${escapeHtml(fbLine.line_telemetry.cellular_band || "")}</span>` : ""}
+          </div>
+        </div>` : "";
+
+      hero.innerHTML = wanCard + speedCard + lineCard;
+    }
+
     function renderDevices() {
       const tbody = document.getElementById("devices-tbody");
       const devices = (currentStatus && currentStatus.devices) || [];
+      renderUnifiHero(devices);
       const query = document.getElementById("device-search").value.trim().toLowerCase();
 
       const filtered = devices.filter((d) => {
@@ -1102,9 +1225,13 @@
 
         const statsParts = [];
         if (d.ports > 0) statsParts.push(`${d.ports} Ports`);
-        if (d.wireless_clients > 0) statsParts.push(`${d.wireless_clients} WLAN-Clients`);
+        if (d.wireless_clients > 0) statsParts.push(`${d.wireless_clients} WLAN`);
         if (d.arp_entries > 0) statsParts.push(`${d.arp_entries} ARP`);
         statsParts.push(`CPU ${d.cpu_pct}% · RAM ${d.mem_pct}%`);
+        if (d.temperature_c !== null && d.temperature_c !== undefined) statsParts.push(`${Math.round(d.temperature_c)}°C`);
+        if (d.fan_level !== null && d.fan_level !== undefined) statsParts.push(`Fan ${d.fan_level}%`);
+        if (d.power_consumption_w !== null && d.power_consumption_w !== undefined) statsParts.push(`${d.power_consumption_w}W`);
+        if (d.sfp_modules && d.sfp_modules.length) statsParts.push(`${d.sfp_modules.length} SFP`);
 
         return `<tr>
           <td>
@@ -1128,10 +1255,113 @@
             ${d.last_error ? `<div class="mono" style="color:#fca5a5;margin-top:4px;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(d.last_error)}</div>` : ""}
           </td>
           <td>
-            <button class="btn btn-sm" onclick="resetAdopt('${escapeHtml(d.mac)}')">Reset Adopt</button>
+            <div class="actions" style="gap:6px;">
+              <button class="btn btn-sm ${d.locating ? "btn-locate-on" : ""}" onclick="toggleLocate('${escapeHtml(d.mac)}', ${!d.locating})" title="Geräte-LED blinken lassen">${d.locating ? "Locate AN" : "Locate"}</button>
+              <button class="btn btn-sm" onclick="resetAdopt('${escapeHtml(d.mac)}')">Reset</button>
+            </div>
           </td>
         </tr>`;
       }).join("");
+    }
+
+    async function toggleLocate(mac, enabled) {
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/locate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Locate fehlgeschlagen");
+        showToast(enabled ? `Locate-LED auf ${mac} aktiviert` : `Locate-LED auf ${mac} beendet`, "ok");
+        await fetchStatus();
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function triggerSpeedtest(mac) {
+      showToast("Speedtest gestartet…", "ok");
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(mac)}/speedtest`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Speedtest nicht verfügbar");
+        showToast(`Speedtest: ↓ ${data.download_mbps} / ↑ ${data.upload_mbps} Mbps (${data.latency_ms} ms)`, "ok");
+        await fetchStatus();
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    let lastExportData = null;
+    function setSyncMode(mode, btn) {
+      document.querySelectorAll("#sync-dir-tabs .pill").forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("import-panel").style.display = mode === "import" ? "block" : "none";
+      document.getElementById("export-panel").style.display = mode === "export" ? "block" : "none";
+      if (mode === "export") {
+        const sel = document.getElementById("export-target-select");
+        const impSel = document.getElementById("import-source-select");
+        if (sel && impSel) sel.innerHTML = impSel.innerHTML;
+      }
+    }
+
+    async function runExportPreview() {
+      const target = document.getElementById("export-target-select").value;
+      const banner = document.getElementById("export-banner");
+      banner.innerHTML = `<div class="alert alert-ok">Lade UniFi-VLANs &amp; WLANs für Diff gegen ${escapeHtml(target)}…</div>`;
+      try {
+        const res = await fetch("/api/export/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Export-Vorschau fehlgeschlagen");
+        lastExportData = data;
+        document.getElementById("export-preview-area").style.display = "block";
+        document.getElementById("btn-export-apply").disabled = false;
+        document.getElementById("exp-net-tbody").innerHTML = (data.networks || []).map((n, i) => `
+          <tr>
+            <td><input type="checkbox" class="exp-net-cb" data-idx="${i}" ${n.exists_on_target ? "" : "checked"} /></td>
+            <td>${escapeHtml(n.name)}</td>
+            <td class="mono">${n.vlan_id ?? "—"}</td>
+            <td class="mono">${escapeHtml(n.subnet || "—")}</td>
+            <td><span class="badge ${n.exists_on_target ? "badge-muted" : "badge-ok"}">${n.exists_on_target ? "Vorhanden" : "Neu"}</span></td>
+          </tr>`).join("");
+        document.getElementById("exp-wlan-tbody").innerHTML = (data.wlans || []).map((w, i) => `
+          <tr>
+            <td><input type="checkbox" class="exp-wlan-cb" data-idx="${i}" ${w.exists_on_target ? "" : "checked"} /></td>
+            <td>${escapeHtml(w.ssid)}</td>
+            <td class="mono">${escapeHtml(w.security)}</td>
+            <td class="mono">${w.vlan_id ?? "—"}</td>
+            <td><span class="badge ${w.exists_on_target ? "badge-muted" : "badge-ok"}">${w.exists_on_target ? "Vorhanden" : "Neu"}</span></td>
+          </tr>`).join("");
+        banner.innerHTML = `<div class="alert alert-ok">Diff geladen: ${(data.networks || []).length} VLANs, ${(data.wlans || []).length} WLANs.</div>`;
+      } catch (e) {
+        banner.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function runExportApply() {
+      if (!lastExportData) return;
+      const target = document.getElementById("export-target-select").value;
+      const nets = Array.from(document.querySelectorAll(".exp-net-cb:checked")).map((cb) => lastExportData.networks[Number(cb.dataset.idx)]);
+      const wlans = Array.from(document.querySelectorAll(".exp-wlan-cb:checked")).map((cb) => lastExportData.wlans[Number(cb.dataset.idx)]);
+      const banner = document.getElementById("export-banner");
+      try {
+        const res = await fetch("/api/export/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target, networks: nets, wlans }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Export fehlgeschlagen");
+        banner.innerHTML = `<div class="alert alert-ok">Exportiert: ${data.created_networks.length} VLANs, ${data.created_wlans.length} WLANs${data.errors.length ? ` (${data.errors.length} Fehler)` : ""}.</div>`;
+        showToast("UniFi-Export abgeschlossen", "ok");
+      } catch (e) {
+        banner.innerHTML = `<div class="alert alert-err">${escapeHtml(e.message)}</div>`;
+      }
     }
 
     async function toggleDevice(mac, enabled) {

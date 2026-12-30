@@ -538,6 +538,52 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
         except Exception as exc:
             return web.json_response({"error": str(exc)}, status=400)
 
+    async def handle_locate_device(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        body = await request.json() if request.can_read_body else {}
+        enabled = bool(body.get("enabled", True))
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        if enabled:
+            daemon._locating_macs.add(mac)
+        else:
+            daemon._locating_macs.discard(mac)
+        snap.locating = enabled
+        ok = await adapter.set_locate(snap, enabled)
+        return web.json_response({"mac": mac, "locating": enabled, "ok": ok})
+
+    async def handle_speedtest_device(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        res = await adapter.run_speedtest(snap)
+        if res is None:
+            return web.json_response({"error": "Speedtest auf diesem Gerät nicht verfügbar"}, status=400)
+        snap.speedtest = res
+        return web.json_response(
+            {
+                "mac": mac,
+                "download_mbps": round(res.download_mbps, 1),
+                "upload_mbps": round(res.upload_mbps, 1),
+                "latency_ms": round(res.latency_ms, 1),
+                "server": res.server,
+            }
+        )
+
+    async def handle_port_power_cycle(request: web.Request) -> web.Response:
+        mac = normalize_mac(request.match_info["mac"])
+        port_idx = int(request.match_info["port_idx"])
+        snap = daemon._snapshots.get(mac)
+        adapter = daemon._owner_by_mac.get(mac)
+        if snap is None or adapter is None:
+            return web.json_response({"error": f"Gerät {mac} nicht gefunden"}, status=404)
+        ok = await adapter.power_cycle_port(snap, port_idx)
+        return web.json_response({"mac": mac, "port_idx": port_idx, "ok": ok})
+
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/status", handle_status)
@@ -553,6 +599,9 @@ def create_web_app(daemon: BridgeDaemon) -> web.Application:
     app.router.add_post("/devices/{mac}/adopt-reset", handle_adopt_reset)
     app.router.add_post("/api/devices/{mac}/check-update", handle_check_update)
     app.router.add_post("/api/devices/{mac}/start-update", handle_start_update)
+    app.router.add_post("/api/devices/{mac}/locate", handle_locate_device)
+    app.router.add_post("/api/devices/{mac}/speedtest", handle_speedtest_device)
+    app.router.add_post("/api/devices/{mac}/ports/{port_idx}/power-cycle", handle_port_power_cycle)
     app.router.add_post("/api/test/{vendor}", handle_test_vendor)
     app.router.add_post("/api/import/preview", handle_import_preview)
     app.router.add_post("/api/import/apply", handle_import_apply)
