@@ -142,11 +142,11 @@ def build_inform_payload(
             "mem_total": snapshot.sys_stats.mem_total_bytes,
             "mem_used": snapshot.sys_stats.mem_used_bytes,
         },
-        "system-stats": [
-            f"{snapshot.sys_stats.cpu_pct:.1f}",
-            f"{snapshot.sys_stats.mem_pct:.1f}",
-            str(max(1, int(snapshot.uptime_seconds))),
-        ],
+        "system-stats": {
+            "cpu": f"{snapshot.sys_stats.cpu_pct:.1f}",
+            "mem": f"{snapshot.sys_stats.mem_pct:.1f}",
+            "uptime": str(max(1, int(snapshot.uptime_seconds))),
+        },
     }
 
     if snapshot.sys_stats.temperature_c is not None:
@@ -635,6 +635,21 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             "xput_upload": round(st.upload_mbps, 2),
             "server": {"desc": st.server} if st.server else {},
         }
+    elif (not wan1_down) or (not wan2_down):
+        # Always report real dpinger ping reachability so UniFi stat/health `www` subsystem reports "ok" (Online)
+        active_health = snapshot.gateway_health if not wan1_down else snapshot.gateway_health_wan2
+        ping_ms = int(round(active_health.latency_ms)) if active_health else 1
+        payload["speedtest-status"] = {
+            "latency": max(1, ping_ms),
+            "rundate": int(time.time()),
+            "runtime": 1,
+            "status_download": 0,
+            "status_ping": 2,
+            "status_summary": 2,
+            "status_upload": 0,
+            "xput_download": 0.0,
+            "xput_upload": 0.0,
+        }
 
     if snapshot.arp_table:
         payload["arp_table"] = [
@@ -806,8 +821,49 @@ def _attach_ap_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) -> None
             }
         )
 
+    if not radios_seen:
+        # UniFi Network requires at least wifi0/wifi1 in radio_table even when all SSIDs are disabled
+        radios_seen["ng"] = {
+            "radio": "ng",
+            "name": "wifi0",
+            "channel": 1,
+            "ht": 20,
+            "tx_power": 17,
+            "max_txpower": 23,
+            "min_txpower": 6,
+            "nss": 2,
+            "builtin_antenna": True,
+            "builtin_ant_gain": 4,
+        }
+        radios_seen["na"] = {
+            "radio": "na",
+            "name": "wifi1",
+            "channel": 36,
+            "ht": 80,
+            "tx_power": 20,
+            "max_txpower": 26,
+            "min_txpower": 6,
+            "nss": 2,
+            "builtin_antenna": True,
+            "builtin_ant_gain": 5,
+        }
+
     payload["radio_table"] = list(radios_seen.values())
     payload["vap_table"] = vap_table
+    payload["ethernet_table"] = [{"mac": snapshot.mac, "name": "eth0", "num_port": 1}]
+    payload["internet"] = True
+    payload.setdefault("country_code", 276)
+    if snapshot.uplink is None:
+        payload["uplink"] = {
+            "name": "eth0",
+            "mac": snapshot.mac,
+            "num_port": 1,
+            "type": "wire",
+            "up": True,
+            "speed": 1000,
+            "max_speed": 1000,
+            "full_duplex": True,
+        }
     if snapshot.scan_table:
         payload["scan_table"] = [
             {

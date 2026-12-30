@@ -8,6 +8,12 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.4 (Build 76) — 2026-12-30 · *Fix*
+**UniFi `www`-Subsystem Online-Status (`speedtest-status` aus echter `dpinger`-Latenz) & `system-stats` Dict (CPU/RAM)**
+- Sendet `speedtest-status` (`status_ping: 2`, `status_summary: 2`) mit echter `dpinger`-Latenz auch ohne Speedtest-Lauf, damit UniFis `www`-Subsystem von `error` auf `ok` (Online) springt.
+- Sendet `system-stats` im nativen UniFi-11.2-Dict-Format (`{cpu, mem, uptime}`) für CPU- & RAM-Anzeige im Controller.
+- Ergänzt `ethernet_table`, `uplink`, `internet: true` und Fallback-`radio_table` für Access Points (`_attach_ap_fields`), damit FRITZ!Boxen im AP-Modus zuverlässig in UniFi Network 11.2 adoptiert werden.
+
 ## 1.41.3 (Build 75) — 2026-12-30 · *Fix*
 **FRITZ!Box & MikroTik Persistenz-Härtung (`preserve_on_empty`, Profile-Ladereihenfolge & Save-Guard)**
 - Schützt gespeicherte FRITZ!Box- & MikroTik-Passwörter in `api.py` auch bei leeren Feldern (Browser-Autofill).

@@ -1029,6 +1029,20 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Lädt Modell-Profile vor fetchConfig(), damit alle 25 FRITZ!Box-Profile direkt beim ersten Öffnen korrekt selektiert sind, und verhindert vorzeitiges Speichern bevor currentConfig geladen ist.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=4,
+        build=76,
+        date="2026-12-30",
+        kind="fix",
+        title="UniFi `www`-Subsystem Online-Status (`speedtest-status` aus echter dpinger-Latenz) & `system-stats` Dict (CPU/RAM)",
+        changes=(
+            "Sendet `speedtest-status` (`status_ping: 2`, `status_summary: 2`) mit der echten dpinger-Latenz auch ohne Speedtest-Lauf, damit UniFi `stat/health` → `www` von `error` auf `ok` (Online) wechselt.",
+            "Sendet `system-stats` im nativen UniFi-11.2-Dict-Format (`{cpu, mem, uptime}`), sodass CPU- & RAM-Auslastung des Gateways direkt in UniFi angezeigt werden.",
+            "Ergänzt `ethernet_table`, `uplink`, `internet: true`, `country_code` und Fallback-`radio_table` in `_attach_ap_fields`, damit FRITZ!Boxen im AP-Modus (auch bei 0 aktiven WLANs) zuverlässig als Access Points in UniFi Network 11.2 erscheinen.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
