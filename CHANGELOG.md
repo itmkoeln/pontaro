@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.7 (Build 59) — 2026-12-30 · *Fix*
+**Fix für leere `UXGPRO` `port_table` nach Re-Adopt, `pfsync0`/`Unassigned`-Filter & CIDR `address`**
+- Entfernt die fehlerhafte `ethernet_table` mit doppelter Fallback-MAC (verhinderte, dass UniFi 11.2 `port_table` übernimmt).
+- Filtert `pfsync0` und `Unassigned Interface` sauber aus OPNsense heraus und ergänzt das CIDR-Feld `address` (`10.0.0.2/24`) in `network_table`.
+
 ## 1.39.6 (Build 58) — 2026-12-30 · *Fix*
 **Behebt `UXGPRO` `GbE` / `10 GbE` Speed-Mismatch (`Port 1 & 3 = 1 GbE`, `Port 2 & 4 = 10 GbE SFP+`)**
 - Begrenzt die RJ45-Ports (`Port 1` & `Port 3`) auf max. `1000 Mbps` (`GbE`) und legt `WAN1` (`eth1`) sowie `WAN2` (`eth3`) sauber auf die beiden `10 GbE`-SFP+-Ports (`Port 2` & `Port 4`).

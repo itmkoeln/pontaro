@@ -253,7 +253,7 @@ class OpnsenseAdapter(VendorAdapter):
         stats_map = if_stats_raw.get("statistics", if_stats_raw) if isinstance(if_stats_raw, dict) else {}
         if isinstance(if_cfg_raw, dict) and if_cfg_raw:
             for if_name, cfg in if_cfg_raw.items():
-                if not isinstance(cfg, dict) or if_name.startswith(("lo", "pflog", "enc")):
+                if not isinstance(cfg, dict) or if_name.startswith(("lo", "pflog", "enc", "pfsync")):
                     continue
                 raw_mac = cfg.get("macaddr") or cfg.get("macaddr_hw") or cfg.get("mac")
                 if not raw_mac:
@@ -293,7 +293,7 @@ class OpnsenseAdapter(VendorAdapter):
                 effective_descr = str(cfg.get("description") or mapped_descr or if_name)
                 desc = effective_descr.lower()
                 # Skip unassigned interfaces (e.g. unused vmx3..vmx7 with no IP and no description)
-                if not ip_addr and not cfg.get("description") and not mapped_ident and not is_up:
+                if not ip_addr and (not mapped_ident or "unassigned" in desc):
                     continue
 
                 want_wan = self._config.wan_interface.lower()

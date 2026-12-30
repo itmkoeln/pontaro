@@ -815,6 +815,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Begrenzt die gemeldete Geschwindigkeit der 1GbE-RJ45-Ports (Port 1 & 3) sauber auf max. 1000 Mbps und legt WAN1 (eth1) + WAN2 (eth3) auf die beiden echten 10GbE-SFP+-Ports (Port 2 & Port 4).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=7,
+        build=59,
+        date="2026-12-30",
+        kind="fix",
+        title="Fix für leere UXGPRO port_table nach Re-Adopt (entfernt Duplicate-MAC ethernet_table, filtert pfsync0/Unassigned & ergänzt CIDR address)",
+        changes=(
+            "Entfernt die fehlerhafte ethernet_table mit doppelter Fallback-MAC, wegen der UniFi 11.2 nach Re-Adopt port_table komplett verwarf.",
+            "Filtert pfsync0 und 'Unassigned Interface' sauber aus OPNsense-Interfaces heraus und ergänzt das CIDR-Feld 'address' (z. B. 10.0.0.2/24) in network_table.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
