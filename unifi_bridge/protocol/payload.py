@@ -337,6 +337,41 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
                 }
             )
         payload["port_table"] = gw_ports
+        # Align if_table & ethernet_table with UXG Pro canonical Linux ifnames (eth0..eth3)
+        # so UniFi Network 11.2 joins wan1/wan2 (eth2/eth3) -> Downstream/Upstream Activity & Uptime!
+        uxg_if_table: list[dict[str, Any]] = []
+        uxg_eth_table: list[dict[str, Any]] = []
+        for _pidx, _pname, ifn, _media, _is_up_port, iface in port_defs:
+            mac_val = iface.mac if iface else snapshot.mac
+            uxg_eth_table.append({"mac": mac_val, "name": ifn, "num_port": 1})
+            uxg_if_table.append(
+                {
+                    "name": ifn,
+                    "mac": mac_val,
+                    "ip": iface.ip if iface else "",
+                    "netmask": (iface.netmask or "255.255.255.0") if iface else "255.255.255.0",
+                    "up": bool(iface and iface.up),
+                    "enable": bool(iface is not None),
+                    "speed": iface.speed_mbps if iface else 0,
+                    "full_duplex": iface.full_duplex if iface else True,
+                    "num_port": 1,
+                    "rx_bytes": iface.rx_bytes if iface else 0,
+                    "tx_bytes": iface.tx_bytes if iface else 0,
+                    "rx_bytes-r": int(round(iface.rx_bytes_r)) if iface else 0,
+                    "tx_bytes-r": int(round(iface.tx_bytes_r)) if iface else 0,
+                    "rx_packets": iface.rx_packets if iface else 0,
+                    "tx_packets": iface.tx_packets if iface else 0,
+                    "rx_packets-r": int(round(iface.rx_packets_r)) if iface else 0,
+                    "tx_packets-r": int(round(iface.tx_packets_r)) if iface else 0,
+                    "rx_errors": iface.rx_errors if iface else 0,
+                    "tx_errors": iface.tx_errors if iface else 0,
+                    "rx_dropped": iface.rx_dropped if iface else 0,
+                    "tx_dropped": iface.tx_dropped if iface else 0,
+                    **({"ipv6": iface.ipv6_addresses} if (iface and iface.ipv6_addresses) else {}),
+                }
+            )
+        payload["if_table"] = uxg_if_table
+        payload["ethernet_table"] = uxg_eth_table
 
     # Build network_table from non-WAN interfaces
     networks: list[dict[str, Any]] = []

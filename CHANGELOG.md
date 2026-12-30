@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.3 (Build 55) — 2026-12-30 · *Fix*
+**`UXGPRO` `if_table` & `ethernet_table` Alignment (`eth0`..`eth3`) für Live-WAN-Aktivität in UniFi 11.2**
+- Richtet `if_table` und `ethernet_table` beim `UXGPRO` exakt auf `eth0..eth3` aus (passend zu `wan1.ifname=eth2`, `wan2.ifname=eth3` und `port_table`), damit UniFi Network 11.2 Downstream-/Upstream-Aktivität, Uptime & Latenz direkt zuordnen kann.
+
 ## 1.39.2 (Build 54) — 2026-12-30 · *Fix*
 **UniFi 11.2 WAN- & `UXGPRO`-Import-Fix (`WanLoadBalanceTypeMissing` & `WanEthernetOverrideRequired`)**
 - **WAN1 / WAN2 Import:** Ergänzt `wan_load_balance_type` (`failover-only` / `weighted`), `wan_load_balance_weight` und `wan_failover_priority` für UniFi Network 11.2 `POST rest/networkconf`.

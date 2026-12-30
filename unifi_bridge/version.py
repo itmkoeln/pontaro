@@ -766,6 +766,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Behebt api.err.WanEthernetOverrideRequired beim Umbenennen eines UXGPRO-Gateways (sendet ethernet_overrides für eth0..eth3 mit).",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=3,
+        build=55,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO if_table & ethernet_table Alignment (eth0..eth3) für Live WAN-Aktivität in UniFi 11.2",
+        changes=(
+            "UXGPRO Inform-Payload richtet if_table und ethernet_table exakt auf eth0..eth3 aus (passend zu wan1=eth2, wan2=eth3 und port_table), damit UniFi Network 11.2 Downstream/Upstream-Aktivität, Uptime und Latenz direkt auf den WAN-Ports verknüpft.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
