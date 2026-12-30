@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.40.1 (Build 71) — 2026-12-30 · *Fix*
+**Gateway `internet: true`, `active_uplink` & `status: active/failover` für WAN1/WAN2**
+- Setzt `internet: true` am Gateway-Inform sowie `status` (`active` / `failover` / `failed`) und `bytes-r` auf `wan1`, `wan2` und `if_table` (`eth2`/`eth3`) für den Online-/Active-Status in UniFi Network 11.2.
+
 ## 1.40.0 (Build 70) — 2026-12-30 · *Milestone*
 **WAN ISP / Provider-Erkennung & GeoIP/ASN-Attribution (`geo_info` & `active_geo_info` für WAN1 & WAN2)**
 - Automatische GeoIP/ASN-Erkennung via `ipwho.is` (6h-Cache) für öffentliche WAN-IPs bzw. das aktive Default-WAN1 sowie DNS-Auflösung für konfigurierbare öffentliche IPs / DynDNS-Hostnamen je WAN hinter NAT.

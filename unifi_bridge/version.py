@@ -964,6 +964,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Überträgt geo_info & active_geo_info sowie wan1/wan2 isp_name & isp_organization direkt im UniFi Inform-Payload.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=40,
+        fix=1,
+        build=71,
+        date="2026-12-30",
+        kind="fix",
+        title="Gateway `internet: true`, `active_uplink` und `status: active/failover` auf `wan1`/`wan2`/`if_table`",
+        changes=(
+            "Setzt `internet: true` am Gateway-Inform sowie `status: 'active'`/`'failover'`/`'failed'` und `bytes-r` auf `wan1`, `wan2` und `if_table` (eth2/eth3), damit UniFi Network 11.2 den Verbindungsstatus als Online/Active statt Failed erkennt.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

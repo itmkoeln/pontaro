@@ -209,6 +209,7 @@ def _build_wan_block(
     ifname_override: str | None = None,
     port_idx: int | None = None,
     is_uplink: bool = True,
+    wan_status: str = "active",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     latency_ms = int(round(health.latency_ms)) if health else 0
     availability = max(0.0, 100.0 - health.loss_pct) if health else (100.0 if iface.up else 0.0)
@@ -226,6 +227,7 @@ def _build_wan_block(
         "dns": [gw_ip] if gw_ip else [],
         "up": iface.up,
         "enable": True,
+        "status": wan_status,
         "is_uplink": bool(is_uplink and iface.up),
         "speed": iface.speed_mbps,
         "max_speed": iface.speed_mbps,
@@ -234,6 +236,7 @@ def _build_wan_block(
         "tx_bytes": iface.tx_bytes,
         "rx_bytes-r": int(round(iface.rx_bytes_r)),
         "tx_bytes-r": int(round(iface.tx_bytes_r)),
+        "bytes-r": int(round(iface.rx_bytes_r + iface.tx_bytes_r)),
         "rx_packets": iface.rx_packets,
         "tx_packets": iface.tx_packets,
         "rx_packets-r": int(round(iface.rx_packets_r)),
@@ -303,6 +306,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             ifname_override=wan1_ifname,
             port_idx=3 if is_uxg else 1,
             is_uplink=not wan1_down,
+            wan_status="failed" if wan1_down else "active",
         )
         payload["wan1"] = wan_block
         # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
@@ -313,6 +317,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         wan_meta_by_ifname[wan1_ifname] = wan_block
 
     if wan2_iface is not None:
+        wan2_status = "failed" if wan2_down else ("active" if wan1_down else "failover")
         wan2_block, wan2_stat = _build_wan_block(
             wan2_iface,
             snapshot.gateway_health_wan2,
@@ -320,6 +325,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             ifname_override=wan2_ifname,
             port_idx=4 if is_uxg else 2,
             is_uplink=wan1_down and (not wan2_down),
+            wan_status=wan2_status,
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
@@ -329,6 +335,13 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         # Active Dual-WAN failover: switch primary uplink to WAN2 when WAN1 is down or 100% packet loss
         if wan1_down and not wan2_down:
             payload["uplink"] = dict(wan2_block)
+
+    # Report gateway internet reachability (mirrors native UniFi devices' `internet: true` flag)
+    payload["internet"] = bool((not wan1_down) or (not wan2_down))
+    if not wan1_down:
+        payload["active_uplink"] = "WAN"
+    elif not wan2_down:
+        payload["active_uplink"] = "WAN2"
 
     if uptime_stats:
         payload["uptime_stats"] = uptime_stats
@@ -445,6 +458,7 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             }
             if wan_meta is not None:
                 if_entry["is_uplink"] = bool(wan_meta["is_uplink"])
+                if_entry["status"] = wan_meta["status"]
                 if_entry["gateways"] = wan_meta["gateways"]
                 if_entry["dns"] = wan_meta["dns"]
                 if_entry["latency"] = wan_meta["latency"]
