@@ -313,10 +313,10 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
         lan_ifaces = [i for i in snapshot.interfaces if not i.is_wan and not i.is_wan2]
         gw_ports: list[dict[str, Any]] = []
         port_defs = [
-            (1, "Port 1 (LAN)", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
-            (2, "Port 2 (LAN SFP+)", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
-            (3, "Port 3 (WAN1)", "eth2", "GE", True, wan_iface),
-            (4, "Port 4 (WAN2 SFP+)", "eth3", "SFP+", True, wan2_iface),
+            (1, "eth0", "eth0", "GE", False, lan_ifaces[0] if len(lan_ifaces) > 0 else None),
+            (2, "eth1", "eth1", "SFP+", False, lan_ifaces[1] if len(lan_ifaces) > 1 else None),
+            (3, "eth2", "eth2", "GE", True, wan_iface),
+            (4, "eth3", "eth3", "SFP+", True, wan2_iface),
         ]
 
         def _unique_port_mac(base_mac: str, idx: int, used: set[str]) -> str:

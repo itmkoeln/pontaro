@@ -91,7 +91,7 @@ async def test_webui_serves_html_and_config_hot_reload(tmp_path: Path) -> None:
         builds = [e["build"] for e in reversed(cl_data["entries"])]
         assert builds == list(range(1, len(builds) + 1))
         assert cl_data["app"] == "Pontaro"
-        assert cl_data["current"]["display"].startswith("1.39.14 (Build ")
+        assert cl_data["current"]["display"].startswith("1.39.15 (Build ")
 
         # 6. i18n.js endpoint serves multilingual dictionary (DE/EN/ES/FR/IT)
         i18n_resp = await client.get("/i18n.js")

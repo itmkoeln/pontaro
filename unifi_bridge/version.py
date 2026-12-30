@@ -914,6 +914,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Config-Importer wählt automatisch die nächste freie wan_failover_priority, um api.err.WanFailOverPriorityAlreadyExists zu vermeiden.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=39,
+        fix=15,
+        build=67,
+        date="2026-12-30",
+        kind="fix",
+        title="UXGPRO port_table[].name auf 'eth0'..'eth3' umgestellt (behebt endgültig api.err.InvalidValue pattern eth[0-9]{1,2} beim WAN-Zuweisen!)",
+        changes=(
+            "UniFi Network 11.2 kopiert port_table[].name direkt in ethernet_overrides[].ifname — die Umstellung von 'Port 1 (LAN)' auf 'eth0'..'eth3' lässt WAN-Port-Zuweisungen in Settings->Internet sofort sauber speichern.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

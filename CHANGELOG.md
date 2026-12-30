@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.39.15 (Build 67) — 2026-12-30 · *Fix*
+**`UXGPRO` `port_table[].name` auf `eth0..eth3` umgestellt (behebt `pattern: eth[0-9]{1,2}` endgültig!)**
+- UniFi Network 11.2 kopiert `port_table[].name` beim Speichern von *Gateway Ports* direkt in `ethernet_overrides[].ifname`. Durch die Umstellung von `"Port 1 (LAN)"` auf `"eth0"`..`"eth3"` gehen alle WAN-/LAN-Port-Zuweisungen jetzt ohne `400 InvalidValue` durch!
+
 ## 1.39.14 (Build 66) — 2026-12-30 · *Fix*
 **`UXGPRO` `ethernet_table` (behebt `ifname`-Validierungsfehler `eth[0-9]{1,2}`) & freie WAN-Failover-Priorität**
 - Sendet `ethernet_table` (`eth0..eth3` mit 4 strikt eindeutigen Port-MACs) im Inform-Modus, sodass UniFis *Settings → Internet*-UI beim Speichern gültige `eth0..eth3`-`ifname`-Werte übermittelt.
