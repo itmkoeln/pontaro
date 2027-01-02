@@ -251,33 +251,56 @@ def _build_wan_block(
     port_idx: int | None = None,
     is_uplink: bool = True,
     wan_status: str = "active",
+    media: str = "GE",
+    max_speed: int | None = None,
+    comment: str = "WAN",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    latency_ms = int(round(health.latency_ms)) if health else 0
+    latency_ms = max(1, int(round(health.latency_ms))) if health and health.latency_ms else 1
     availability = max(0.0, 100.0 - health.loss_pct) if health else (100.0 if iface.up else 0.0)
     gw_ip = (health.gateway_ip if health and health.gateway_ip else fallback_gw_ip) or ""
     ifname = ifname_override or iface.name
+    rx_bps = int(round(iface.rx_bytes_r))
+    tx_bps = int(round(iface.tx_bytes_r))
+    rx_bits_r = rx_bps * 8
+    tx_bits_r = tx_bps * 8
+    eff_uptime = max(1, int(uptime_seconds))
+    time_period = min(86400, eff_uptime)
+    avail_uptime = int(round(time_period * (availability / 100.0)))
+    dns_list = [gw_ip] if gw_ip else ["1.1.1.1", "8.8.8.8"]
+    nameservers = [{"address": d, "in_use": True, "type": "static"} for d in dns_list]
+    gw_present = ["ipv4", "ipv6"] if iface.ipv6_addresses else ["ipv4"]
+
     wan_block: dict[str, Any] = {
-        "name": iface.name,
+        "name": ifname,
         "ifname": ifname,
         "uplink_ifname": ifname,
+        "comment": comment,
         "mac": iface.mac,
         "ip": iface.ip,
         "netmask": iface.netmask or "255.255.255.0",
         "gateway": gw_ip,
         "gateways": [gw_ip] if gw_ip else [],
-        "dns": [gw_ip] if gw_ip else [],
+        "gateway_present": gw_present,
+        "dns": dns_list,
+        "dns_in_use": dns_list,
+        "nameservers": nameservers,
         "up": iface.up,
         "enable": True,
         "status": wan_status,
         "is_uplink": bool(is_uplink and iface.up),
+        "availability": int(round(availability)),
+        "media": media,
         "speed": iface.speed_mbps,
-        "max_speed": iface.speed_mbps,
+        "max_speed": max_speed or iface.speed_mbps,
         "full_duplex": iface.full_duplex,
+        "num_port": 1,
         "rx_bytes": iface.rx_bytes,
         "tx_bytes": iface.tx_bytes,
-        "rx_bytes-r": int(round(iface.rx_bytes_r)),
-        "tx_bytes-r": int(round(iface.tx_bytes_r)),
-        "bytes-r": int(round(iface.rx_bytes_r + iface.tx_bytes_r)),
+        "rx_bytes-r": rx_bps,
+        "tx_bytes-r": tx_bps,
+        "bytes-r": rx_bps + tx_bps,
+        "rx_rate": rx_bits_r,
+        "tx_rate": tx_bits_r,
         "rx_packets": iface.rx_packets,
         "tx_packets": iface.tx_packets,
         "rx_packets-r": int(round(iface.rx_packets_r)),
@@ -288,21 +311,39 @@ def _build_wan_block(
         "tx_dropped": iface.tx_dropped,
         "latency": latency_ms,
         "drops": 0,
-        "uptime": max(1, int(uptime_seconds)),
-        "type": "wire",
-        **({"port_idx": port_idx} if port_idx is not None else {}),
+        "uptime": eff_uptime,
+        "type": "ethernet",
+        "speedtest_status": "Idle",
+        "speedtest_lastrun": 0,
+        "speedtest_ping": 0,
+        "xput_down": 0.0,
+        "xput_up": 0.0,
+        **({"port_idx": port_idx, "physical_ports": [port_idx]} if port_idx is not None else {}),
         **({"ipv6": iface.ipv6_addresses} if iface.ipv6_addresses else {}),
     }
+    health_label = "good" if availability >= 95.0 else ("degraded" if availability > 0 else "bad")
+    target_host = gw_ip or iface.ip or "1.1.1.1"
     uptime_stat = {
         "availability": round(availability, 2),
         "latency_average": latency_ms,
-        "time_period": 86400,
-        "alerting_monitors": [],
+        "time_period": time_period,
+        "uptime": avail_uptime,
+        "alerting_monitors": [
+            {
+                "availability": round(availability, 2),
+                "health": health_label,
+                "id": f"{ifname}-0",
+                "latency_average": latency_ms,
+                "target": target_host,
+                "type": "icmp",
+            }
+        ],
         "monitors": [
             {
                 "availability": round(availability, 2),
+                "id": f"{ifname}-1",
                 "latency_average": latency_ms,
-                "target": gw_ip or iface.ip,
+                "target": target_host,
                 "type": "icmp",
             }
         ],
@@ -348,12 +389,18 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             port_idx=3 if is_uxg else 1,
             is_uplink=not wan1_down,
             wan_status="failed" if wan1_down else "active",
+            media="GE",
+            max_speed=1000,
+            comment="WAN",
         )
         payload["wan1"] = wan_block
-        # UniFi v7/v8/v9/v11 Dashboard uses `uplink` for live WAN throughput graphs & Internet Activity
-        payload["uplink"] = dict(wan_block)
+        # UniFi v7/v8/v9/v11 Dashboard & stat/health `www` use `uplink` with `type: "wire"` & `name: "eth2"`
+        uplink_primary = dict(wan_block)
+        uplink_primary["type"] = "wire"
+        payload["uplink"] = uplink_primary
+        payload["last_wan_ip"] = wan_iface.ip
         uptime_stats["WAN"] = wan_stat
-        last_wan_ifaces["WAN"] = {"ip": wan_iface.ip, "alive": not wan1_down}
+        last_wan_ifaces["WAN"] = {"ip": wan_iface.ip, "alive": not wan1_down, "ip_stale": False}
         last_wan_status["WAN"] = "offline" if wan1_down else "online"
         wan_meta_by_ifname[wan1_ifname] = wan_block
 
@@ -367,15 +414,21 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             port_idx=4 if is_uxg else 2,
             is_uplink=wan1_down and (not wan2_down),
             wan_status=wan2_status,
+            media="SFP+",
+            max_speed=10000,
+            comment="WAN2",
         )
         payload["wan2"] = wan2_block
         uptime_stats["WAN2"] = wan2_stat
-        last_wan_ifaces["WAN2"] = {"ip": wan2_iface.ip, "alive": not wan2_down}
+        last_wan_ifaces["WAN2"] = {"ip": wan2_iface.ip, "alive": not wan2_down, "ip_stale": False}
         last_wan_status["WAN2"] = "offline" if wan2_down else "online"
         wan_meta_by_ifname[wan2_ifname] = wan2_block
         # Active Dual-WAN failover: switch primary uplink to WAN2 when WAN1 is down or 100% packet loss
         if wan1_down and not wan2_down:
-            payload["uplink"] = dict(wan2_block)
+            uplink_failover = dict(wan2_block)
+            uplink_failover["type"] = "wire"
+            payload["uplink"] = uplink_failover
+            payload["last_wan_ip"] = wan2_iface.ip
 
     # Report gateway internet reachability (mirrors native UniFi devices' `internet: true` flag)
     payload["internet"] = bool((not wan1_down) or (not wan2_down))
@@ -453,26 +506,33 @@ def _attach_gateway_fields(payload: dict[str, Any], snapshot: DeviceSnapshot) ->
             eff_spd = min(iface.speed_mbps, max_spd) if iface else 0
             mac_val = iface.mac if (iface and iface.mac) else _unique_port_mac(snapshot.mac, pidx, used_macs)
             wan_meta = wan_meta_by_ifname.get(ifn)
+            rx_bps = int(round(iface.rx_bytes_r)) if iface else 0
+            tx_bps = int(round(iface.tx_bytes_r)) if iface else 0
             gw_ports.append(
                 {
                     "port_idx": pidx,
                     "name": pname,
                     "ifname": ifn,
+                    "type": "ethernet",
+                    "mac": mac_val,
                     "media": media,
                     "ip": iface.ip if iface else "",
                     "up": bool(iface and iface.up),
                     "enable": bool(iface is not None),
-                    "is_uplink": is_up_port and bool(iface and iface.up),
+                    "is_uplink": bool(wan_meta["is_uplink"]) if wan_meta is not None else False,
                     "speed": eff_spd,
                     "max_speed": max_spd,
                     "full_duplex": iface.full_duplex if iface else True,
                     "rx_bytes": iface.rx_bytes if iface else 0,
                     "tx_bytes": iface.tx_bytes if iface else 0,
-                    "rx_bytes-r": int(round(iface.rx_bytes_r)) if iface else 0,
-                    "tx_bytes-r": int(round(iface.tx_bytes_r)) if iface else 0,
+                    "rx_bytes-r": rx_bps,
+                    "tx_bytes-r": tx_bps,
+                    "bytes-r": rx_bps + tx_bps,
+                    "rx_rate": rx_bps * 8,
+                    "tx_rate": tx_bps * 8,
                 }
             )
-            uxg_eth_table.append({"mac": mac_val, "name": ifn, "num_port": 1})
+            uxg_eth_table.append({"mac": mac_val, "name": ifn, "num_port": 1, "port_idx": pidx})
             if_entry: dict[str, Any] = {
                 "name": ifn,
                 "mac": mac_val,

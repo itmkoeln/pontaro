@@ -8,6 +8,11 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.42.0 (Build 79) — 2027-01-02 · *Milestone*
+**UDM-Pro-verifizierte native Gateway-Telemetrie (`uptime_stats.uptime`, `alerting_monitors`, `uplink` & `rx_rate`/`tx_rate`)**
+- 1:1 gegen eine native UDM Pro (UniFi Network 11.2) abgeglichen: ergänzt `uptime` und `alerting_monitors` (`health: "good"`) in `uptime_stats` (behebt `0%` in der Dashboard-Sidebar).
+- Stellt `uplink`, `wan1`, `wan2` und `port_table` exakt auf das native Schema um (`name: eth2/eth3`, `comment`, `physical_ports`, `gateway_present`, `nameservers`, `availability`, `rx_rate`/`tx_rate`, `speedtest_status: "Idle"`, `last_wan_ip`, `ip_stale: false`).
+
 ## 1.41.6 (Build 78) — 2026-12-30 · *Fix*
 **AVM TR-064 Kurzpfade (`/upnp/control/wanpppconn1` & `/upnp/control/wanipconn1`) für FRITZ!Box 5690 Pro PPPoE IPv4/IPv6**
 - Fragt jetzt zuerst die offiziellen AVM TR-064 Kurzpfade `/upnp/control/wanpppconn1` und `/upnp/control/wanipconn1` (mit Fallback auf die Langpfade) ab, sodass PPPoE-Modelle wie die FRITZ!Box 5690 Pro ihre echte öffentliche IPv4 & IPv6 zuverlässig an das Gateway spiegeln.

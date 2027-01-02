@@ -1068,6 +1068,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Ergänzt die offiziellen AVM TR-064 Kurzpfade `/upnp/control/wanpppconn1` und `/upnp/control/wanipconn1` vor den Langpfaden, damit PPPoE-Modelle wie die FRITZ!Box 5690 Pro ihre echte öffentliche IPv4- und IPv6-Adresse zuverlässig liefern.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=42,
+        fix=0,
+        build=79,
+        date="2027-01-02",
+        kind="milestone",
+        title="UDM-Pro-verifizierte native Gateway-Telemetrie (`uptime_stats.uptime`, `alerting_monitors`, `uplink.name=eth2`, `rx_rate`/`tx_rate`)",
+        changes=(
+            "Ergänzt `uptime` + `alerting_monitors` (`health: good`, `id: eth2-0`) in `uptime_stats` (behebt 0%-Anzeige in der UniFi-11.2-Dashboard-Sidebar).",
+            "Stellt `uplink` & `wan1`/`wan2` 1:1 auf das echte UDM-Pro-Schema um (`name: eth2/eth3`, `comment: WAN/WAN2`, `physical_ports`, `gateway_present`, `nameservers`, `availability`, `rx_rate`/`tx_rate`, `speedtest_status: Idle`, `last_wan_ip`, `ip_stale: false`) für Online-Status und Live-Throughput.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"
