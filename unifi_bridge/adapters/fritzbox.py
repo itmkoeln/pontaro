@@ -443,6 +443,11 @@ class FritzboxAdapter(VendorAdapter):
             "urn:dslforum-org:service:WANCommonInterfaceConfig:1",
             "GetCommonLinkProperties",
         ) or {}
+        wan_addon_res = await self._try_soap_call(
+            "/upnp/control/wancommonifconfig1",
+            "urn:dslforum-org:service:WANCommonInterfaceConfig:1",
+            "GetAddonInfos",
+        ) or {}
         wan_rx_res = await self._try_soap_call(
             "/upnp/control/wancommonifconfig1",
             "urn:dslforum-org:service:WANCommonInterfaceConfig:1",
@@ -576,8 +581,16 @@ class FritzboxAdapter(VendorAdapter):
                 )
             )
 
-        rx_bytes = _parse_int(wan_rx_res.get("NewTotalBytesReceived"))
-        tx_bytes = _parse_int(wan_tx_res.get("NewTotalBytesSent"))
+        rx_bytes = _parse_int(
+            wan_addon_res.get("NewX_AVM_DE_TotalBytesReceived64")
+            or wan_addon_res.get("NewTotalBytesReceived")
+            or wan_rx_res.get("NewTotalBytesReceived")
+        )
+        tx_bytes = _parse_int(
+            wan_addon_res.get("NewX_AVM_DE_TotalBytesSent64")
+            or wan_addon_res.get("NewTotalBytesSent")
+            or wan_tx_res.get("NewTotalBytesSent")
+        )
         rx_packets = _parse_int(wan_rx_pkt_res.get("NewTotalPacketsReceived"))
         tx_packets = _parse_int(wan_tx_pkt_res.get("NewTotalPacketsSent"))
 
@@ -591,6 +604,12 @@ class FritzboxAdapter(VendorAdapter):
                 rx_packets_r = max(0.0, (rx_packets - self._prev_wan_counters[3]) / dt)
                 tx_packets_r = max(0.0, (tx_packets - self._prev_wan_counters[4]) / dt)
         self._prev_wan_counters = (now_mono, rx_bytes, tx_bytes, rx_packets, tx_packets)
+
+        # Prefer FRITZ!Box's native real-time 1s WAN byte rate (GetAddonInfos) when available
+        if "NewByteReceiveRate" in wan_addon_res:
+            rx_bytes_r = float(max(0, _parse_int(wan_addon_res.get("NewByteReceiveRate"))))
+        if "NewByteSendRate" in wan_addon_res:
+            tx_bytes_r = float(max(0, _parse_int(wan_addon_res.get("NewByteSendRate"))))
 
         down_bps = _parse_int(wan_link.get("NewLayer1DownstreamMaxBitRate"))
         wan_speed_mbps = (

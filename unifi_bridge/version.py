@@ -1081,6 +1081,19 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Stellt `uplink` & `wan1`/`wan2` 1:1 auf das echte UDM-Pro-Schema um (`name: eth2/eth3`, `comment: WAN/WAN2`, `physical_ports`, `gateway_present`, `nameservers`, `availability`, `rx_rate`/`tx_rate`, `speedtest_status: Idle`, `last_wan_ip`, `ip_stale: false`) für Online-Status und Live-Throughput.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=42,
+        fix=1,
+        build=80,
+        date="2027-01-02",
+        kind="fix",
+        title="Echtzeit-WAN-Auslastung (`GetAddonInfos` 1s-Byte-Rate & 64-Bit-Zähler) direkt von den FRITZ!Boxen in Gateway WAN1/WAN2 spiegeln",
+        changes=(
+            "FRITZ!Box TR-064 liest jetzt `WANCommonInterfaceConfig:1#GetAddonInfos` (`NewByteReceiveRate`, `NewByteSendRate` & 64-Bit-Zähler) für die exakte Echtzeit-Leitungsauslastung ohne 15s-Mittelung.",
+            "Spiegelt die Live-Durchsatzraten (`rx_bytes_r` / `tx_bytes_r`) der verknüpften FRITZ!Boxen direkt in WAN1/WAN2 des Gateways (`OPNsense-GW`) für den UniFi-Throughput-Graph.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

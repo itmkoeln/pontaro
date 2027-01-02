@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.42.1 (Build 80) — 2027-01-02 · *Fix*
+**Echtzeit-WAN-Auslastung (`GetAddonInfos`) direkt von den FRITZ!Boxen in Gateway WAN1/WAN2 spiegeln**
+- FRITZ!Box TR-064 liest jetzt `WANCommonInterfaceConfig:1#GetAddonInfos` (`NewByteReceiveRate`, `NewByteSendRate` & 64-Bit-Zähler) und spiegelt die exakte 1-Sekunden-Echtzeit-Auslastung direkt in WAN1/WAN2 des Gateways (`OPNsense-GW`).
+
 ## 1.42.0 (Build 79) — 2027-01-02 · *Milestone*
 **UDM-Pro-verifizierte native Gateway-Telemetrie (`uptime_stats.uptime`, `alerting_monitors`, `uplink` & `rx_rate`/`tx_rate`)**
 - 1:1 gegen eine native UDM Pro (UniFi Network 11.2) abgeglichen: ergänzt `uptime` und `alerting_monitors` (`health: "good"`) in `uptime_stats` (behebt `0%` in der Dashboard-Sidebar).

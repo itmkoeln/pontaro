@@ -526,6 +526,10 @@ class BridgeDaemon:
                         target_iface.ip = fb_wan.ip
                     if ip_fam in ("both", "ipv6") and fb_wan.ipv6_addresses:
                         target_iface.ipv6_addresses = list(fb_wan.ipv6_addresses)
+                    # Mirror real-time WAN throughput (Bytes/s from FRITZ!Box GetAddonInfos) into Gateway WAN
+                    if fb_wan.rx_bytes_r > 0 or fb_wan.tx_bytes_r > 0:
+                        target_iface.rx_bytes_r = fb_wan.rx_bytes_r
+                        target_iface.tx_bytes_r = fb_wan.tx_bytes_r
                 if ip_fam in ("both", "ipv4") and fb_geo is not None:
                     existing = gw_snap.wan_geo_info.get(geo_key)
                     if existing is None:
