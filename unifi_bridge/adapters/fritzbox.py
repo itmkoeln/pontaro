@@ -464,41 +464,28 @@ class FritzboxAdapter(VendorAdapter):
             "GetTotalPacketsSent",
         ) or {}
 
-        wan_ip_res = await self._try_soap_call(
-            "/upnp/control/wanipconnection1",
-            "urn:dslforum-org:service:WANIPConnection:1",
-            "GetExternalIPAddress",
-        ) or {}
-        if not str(wan_ip_res.get("NewExternalIPAddress") or "").strip().replace("0.0.0.0", ""):
-            wan_ip_res = await self._try_soap_call(
-                "/upnp/control/wanpppconnection1",
-                "urn:dslforum-org:service:WANPPPConnection:1",
-                "GetExternalIPAddress",
-            ) or wan_ip_res
+        async def _try_wan_action(action: str, value_key: str, empty_sentinel: str) -> dict[str, str]:
+            # AVM FRITZ!OS TR-064 uses short control paths (/upnp/control/wanpppconn1 & /upnp/control/wanipconn1)
+            # on DSL/Fiber/5690 Pro; keep long paths as compatibility fallback for older/mobile firmware.
+            candidates = (
+                ("/upnp/control/wanpppconn1", "urn:dslforum-org:service:WANPPPConnection:1"),
+                ("/upnp/control/wanipconn1", "urn:dslforum-org:service:WANIPConnection:1"),
+                ("/upnp/control/wanipconnection1", "urn:dslforum-org:service:WANIPConnection:1"),
+                ("/upnp/control/wanpppconnection1", "urn:dslforum-org:service:WANPPPConnection:1"),
+            )
+            last_res: dict[str, str] = {}
+            for ctrl_url, svc_type in candidates:
+                res = await self._try_soap_call(ctrl_url, svc_type, action)
+                if res:
+                    last_res = res
+                    val = str(res.get(value_key) or "").strip()
+                    if val and val != empty_sentinel:
+                        return res
+            return last_res
 
-        wan_ipv6_res = await self._try_soap_call(
-            "/upnp/control/wanipconnection1",
-            "urn:dslforum-org:service:WANIPConnection:1",
-            "X_AVM_DE_GetExternalIPv6Address",
-        ) or {}
-        if not str(wan_ipv6_res.get("NewExternalIPv6Address") or "").strip().replace("::", ""):
-            wan_ipv6_res = await self._try_soap_call(
-                "/upnp/control/wanpppconnection1",
-                "urn:dslforum-org:service:WANPPPConnection:1",
-                "X_AVM_DE_GetExternalIPv6Address",
-            ) or wan_ipv6_res
-
-        wan_ipv6_prefix_res = await self._try_soap_call(
-            "/upnp/control/wanipconnection1",
-            "urn:dslforum-org:service:WANIPConnection:1",
-            "X_AVM_DE_GetIPv6Prefix",
-        ) or {}
-        if not str(wan_ipv6_prefix_res.get("NewIPv6Prefix") or "").strip().replace("::", ""):
-            wan_ipv6_prefix_res = await self._try_soap_call(
-                "/upnp/control/wanpppconnection1",
-                "urn:dslforum-org:service:WANPPPConnection:1",
-                "X_AVM_DE_GetIPv6Prefix",
-            ) or wan_ipv6_prefix_res
+        wan_ip_res = await _try_wan_action("GetExternalIPAddress", "NewExternalIPAddress", "0.0.0.0")
+        wan_ipv6_res = await _try_wan_action("X_AVM_DE_GetExternalIPv6Address", "NewExternalIPv6Address", "::")
+        wan_ipv6_prefix_res = await _try_wan_action("X_AVM_DE_GetIPv6Prefix", "NewIPv6Prefix", "::")
         ext_ipv6_list: list[str] = []
         raw_v6 = str(wan_ipv6_res.get("NewExternalIPv6Address") or "").strip()
         if raw_v6 and raw_v6 != "::":
@@ -509,11 +496,7 @@ class FritzboxAdapter(VendorAdapter):
             pfx_entry = f"{raw_v6_pfx}/{raw_v6_len}" if raw_v6_len else raw_v6_pfx
             if pfx_entry not in ext_ipv6_list:
                 ext_ipv6_list.append(pfx_entry)
-        wan_status_res = await self._try_soap_call(
-            "/upnp/control/wanipconnection1",
-            "urn:dslforum-org:service:WANIPConnection:1",
-            "GetStatusInfo",
-        ) or {}
+        wan_status_res = await _try_wan_action("GetStatusInfo", "NewConnectionStatus", "")
         dsl_info = await self._try_soap_call(
             "/upnp/control/wandslifconfig1",
             "urn:dslforum-org:service:WANDSLInterfaceConfig:1",

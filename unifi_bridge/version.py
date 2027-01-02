@@ -1056,6 +1056,18 @@ CHANGELOG: tuple[ChangelogEntry, ...] = (
             "Umschließt das gesamte `saveFullConfig()` mit `try/catch`, damit JS-Fehler beim Speichern nie wieder lautlos verschluckt werden.",
         ),
     ),
+    ChangelogEntry(
+        version=1,
+        milestone=41,
+        fix=6,
+        build=78,
+        date="2026-12-30",
+        kind="fix",
+        title="AVM TR-064 Kurzpfade (`/upnp/control/wanpppconn1` & `/upnp/control/wanipconn1`) für FRITZ!Box 5690 Pro PPPoE IPv4/IPv6",
+        changes=(
+            "Ergänzt die offiziellen AVM TR-064 Kurzpfade `/upnp/control/wanpppconn1` und `/upnp/control/wanipconn1` vor den Langpfaden, damit PPPoE-Modelle wie die FRITZ!Box 5690 Pro ihre echte öffentliche IPv4- und IPv6-Adresse zuverlässig liefern.",
+        ),
+    ),
 )
 
 APP_NAME: str = "Pontaro"

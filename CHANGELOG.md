@@ -8,6 +8,10 @@ Versionsschema: **`Version.Milestone.Fix (Build N)`**
 
 ---
 
+## 1.41.6 (Build 78) — 2026-12-30 · *Fix*
+**AVM TR-064 Kurzpfade (`/upnp/control/wanpppconn1` & `/upnp/control/wanipconn1`) für FRITZ!Box 5690 Pro PPPoE IPv4/IPv6**
+- Fragt jetzt zuerst die offiziellen AVM TR-064 Kurzpfade `/upnp/control/wanpppconn1` und `/upnp/control/wanipconn1` (mit Fallback auf die Langpfade) ab, sodass PPPoE-Modelle wie die FRITZ!Box 5690 Pro ihre echte öffentliche IPv4 & IPv6 zuverlässig an das Gateway spiegeln.
+
 ## 1.41.5 (Build 77) — 2026-12-30 · *Fix*
 **KRITISCH: FRITZ!Box Speichern & Persistenz gefixt (`collectMikrotikFromDOM` Selector-Kollision mit `.mt-card.fb-card`)**
 - Scopet `collectMikrotikFromDOM()` auf `#mikrotik-list .mt-card` und `collectFritzboxFromDOM()` auf `#fritzbox-list .fb-card` — behebt den stillen `TypeError` in `saveFullConfig()`, der bisher verhinderte, dass FRITZ!Boxen gespeichert, persistiert und als Adapter gestartet wurden!
